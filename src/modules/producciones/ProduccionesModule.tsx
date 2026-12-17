@@ -1,0 +1,75 @@
+import React from 'react';
+import type { DeliveryRecord, Program, ThemePreference, ViewId } from '../../core/types';
+import { AgendaView } from './views/AgendaView';
+import { CatalogView } from './views/CatalogView';
+import { DashboardView } from './views/DashboardView';
+import { MonthlyMatrixView } from './views/MonthlyMatrixView';
+import { ReportsView } from './views/ReportsView';
+import { SettingsBackupView } from './views/SettingsBackupView';
+
+interface ProduccionesModuleProps {
+  activeView: ViewId;
+  stationName: string;
+  onStationNameChange: (name: string) => Promise<void>;
+  theme: ThemePreference;
+  onThemeChange: (theme: ThemePreference) => void;
+  lastBackupAt: string | null;
+  lastModifiedAt: string | null;
+  programs: Program[];
+  deliveries: DeliveryRecord[];
+  onNavigate: (view: ViewId) => void;
+  onQuickBackup: () => Promise<void>;
+}
+
+export const ProduccionesModule: React.FC<ProduccionesModuleProps> = ({
+  activeView,
+  stationName,
+  onStationNameChange,
+  theme,
+  onThemeChange,
+  lastBackupAt,
+  lastModifiedAt,
+  programs,
+  deliveries,
+  onNavigate,
+  onQuickBackup,
+}) => {
+  switch (activeView) {
+    case 'dashboard':
+      return (
+        <DashboardView
+          programs={programs}
+          deliveries={deliveries}
+          onNavigate={onNavigate}
+          onQuickBackup={onQuickBackup}
+        />
+      );
+    case 'matriz':
+      return <MonthlyMatrixView programs={programs} deliveries={deliveries} />;
+    case 'agenda':
+      return <AgendaView programs={programs} deliveries={deliveries} />;
+    case 'catalogo':
+      return <CatalogView programs={programs} />;
+    case 'reportes':
+      return (
+        <ReportsView
+          stationName={stationName}
+          programs={programs}
+          deliveries={deliveries}
+        />
+      );
+    case 'respaldos':
+      return (
+        <SettingsBackupView
+          stationName={stationName}
+          onStationNameChange={onStationNameChange}
+          theme={theme}
+          onThemeChange={onThemeChange}
+          lastBackupAt={lastBackupAt}
+          lastModifiedAt={lastModifiedAt}
+          programs={programs}
+          deliveries={deliveries}
+        />
+      );
+  }
+};

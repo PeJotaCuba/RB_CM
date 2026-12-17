@@ -1,0 +1,546 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  FileText,
+  FolderCheck,
+  FolderOpen,
+  Share2,
+} from 'lucide-react';
+import { useToast } from '../../../core/components/ToastProvider';
+import {
+  getDirectoryStatus,
+  selectDefaultDirectory,
+  smartExportFile,
+  type DirectoryStatus,
+} from '../../../core/services/fileExportService';
+import type { DeliveryRecord, Program } from '../../../core/types';
+import { cn } from '../../../core/utils/cn';
+import { buildPdfFilename, generateProductionsPdfBlob } from '../services/pdfReportService';
+import {
+  addDaysToDateKey,
+  computePeriodAnalytics,
+  formatHumanDateEs,
+  getMonthRange,
+  getQuarterRange,
+  getTodayKey,
+  getWeekRange,
+  MONTH_NAMES_ES,
+  type CutoffMode,
+} from '../utils/scheduleUtils';
+
+interface ReportsViewProps {
+  stationName: string;
+  programs: Program[];
+  deliveries: DeliveryRecord[];
+}
+
+type ReportScope = 'week' | 'month' | 'quarter';
+
+export const ReportsView: React.FC<ReportsViewProps> = ({
+  stationName,
+  programs,
+  deliveries,
+}) => {
+  const { showToast } = useToast();
+  const todayKey = getTodayKey();
+  const [todayYear, todayMonth] = todayKey.split('-').map(Number);
+
+  const [scope, setScope] = useState<ReportScope>('month');
+  const [weekRefDate, setWeekRefDate] = useState<string>(todayKey);
+  const [year, setYear] = useState<number>(todayYear);
+  const [month, setMonth] = useState<number>(todayMonth);
+  const [quarter, setQuarter] = useState<1 | 2 | 3 | 4>(
+    (Math.floor((todayMonth - 1) / 3) + 1) as 1 | 2 | 3 | 4
+  );
+
+  // Smart cutoff checkbox enabled by default
+  const [useSmartLastDataCutoff, setUseSmartLastDataCutoff] = useState<boolean>(true);
+  const [secondaryCutoff, setSecondaryCutoff] = useState<'today' | 'full_period'>('today');
+
+  const [includeMonthlyMatrix, setIncludeMonthlyMatrix] = useState<boolean>(true);
+  const [includeSignature, setIncludeSignature] = useState<boolean>(true);
+  const [dirStatus, setDirStatus] = useState<DirectoryStatus | null>(null);
+  const [generating, setGenerating] = useState(false);
+
+  const refreshDirStatus = async () => {
+    const status = await getDirectoryStatus();
+    setDirStatus(status);
+  };
+
+  useEffect(() => {
+    refreshDirStatus();
+  }, []);
+
+  const cutoffMode: CutoffMode = useSmartLastDataCutoff ? 'last_data' : secondaryCutoff;
+
+  const periodMeta = useMemo(() => {
+    if (scope === 'week') {
+      const r = getWeekRange(weekRefDate);
+      return {
+        start: r.start,
+        end: r.end,
+        title: 'Reporte Semanal de Producciones Musicales',
+        periodLabel: `Semana del ${formatHumanDateEs(r.start, false)} al ${formatHumanDateEs(r.end)}`,
+        slug: `Semanal_${r.start}`,
+      };
+    }
+    if (scope === 'quarter') {
+      const r = getQuarterRange(year, quarter);
+      return {
+        start: r.start,
+        end: r.end,
+        title: 'Reporte Trimestral de Producciones Musicales',
+        periodLabel: r.label,
+        slug: `Trimestral_Q${quarter}_${year}`,
+      };
+    }
+    const r = getMonthRange(year, month);
+    return {
+      start: r.start,
+      end: r.end,
+      title: 'Reporte Mensual de Producciones Musicales',
+      periodLabel: `${MONTH_NAMES_ES[month - 1]} ${year}`,
+      slug: `Mensual_${MONTH_NAMES_ES[month - 1]}_${year}`,
+    };
+  }, [scope, weekRefDate, year, month, quarter]);
+
+  const analytics = useMemo(
+    () =>
+      computePeriodAnalytics({
+        programs,
+        deliveries,
+        periodStart: periodMeta.start,
+        periodEnd: periodMeta.end,
+        cutoffMode,
+      }),
+    [programs, deliveries, periodMeta, cutoffMode]
+  );
+
+  const shiftMonth = (delta: number) => {
+    let m = month + delta;
+    let y = year;
+    if (m < 1) {
+      m = 12;
+      y -= 1;
+    } else if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+    setYear(y);
+    setMonth(m);
+  };
+
+  const handleChooseFolderHere = async () => {
+    const res = await selectDefaultDirectory();
+    await refreshDirStatus();
+    if (res.success) {
+      showToast({
+        title: 'Carpeta vinculada',
+        description: `Los PDFs se guardarán en "${res.folderName}".`,
+        variant: 'success',
+      });
+    } else if (res.error) {
+      showToast({
+        title: 'Aviso sobre carpeta',
+        description: res.error,
+        variant: 'info',
+      });
+    }
+  };
+
+  const handleExportPdf = async (mode: 'auto' | 'picker' | 'download' | 'share') => {
+    setGenerating(true);
+    try {
+      const blob = generateProductionsPdfBlob({
+        stationName,
+        reportTitle: periodMeta.title,
+        periodLabel: periodMeta.periodLabel,
+        analytics,
+        deliveries,
+        includeMonthlyMatrix: scope === 'month' && includeMonthlyMatrix,
+        includeSignature,
+        year,
+        month,
+      });
+
+      const filename = buildPdfFilename(periodMeta.slug);
+      const res = await smartExportFile({
+        filename,
+        blob,
+        mimeType: 'application/pdf',
+        description: 'Reporte PDF de Control Musical',
+        extensions: ['.pdf'],
+        mode,
+      });
+
+      if (res.success) {
+        showToast({
+          title: 'Reporte PDF generado',
+          description: res.message,
+          variant: 'success',
+        });
+      } else if (!res.cancelled) {
+        showToast({
+          title: 'No se pudo exportar el PDF',
+          description: res.message,
+          variant: 'error',
+        });
+      }
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Configuration Panel */}
+      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6 space-y-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="space-y-3">
+            <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
+              Configurar reporte PDF
+            </h2>
+
+            {/* Scope Selector */}
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="inline-flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+                {(
+                  [
+                    { id: 'week', label: 'Semanal' },
+                    { id: 'month', label: 'Mensual' },
+                    { id: 'quarter', label: 'Trimestral' },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setScope(item.id)}
+                    className={cn(
+                      'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors',
+                      scope === item.id
+                        ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
+                        : 'text-slate-600 dark:text-slate-400'
+                    )}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              {scope === 'week' && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setWeekRefDate((d) => addDaysToDateKey(d, -7))}
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <span className="text-xs font-semibold px-2">{periodMeta.periodLabel}</span>
+                  <button
+                    type="button"
+                    onClick={() => setWeekRefDate((d) => addDaysToDateKey(d, 7))}
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+
+              {scope === 'month' && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => shiftMonth(-1)}
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <select
+                    aria-label="Mes del reporte"
+                    value={month}
+                    onChange={(e) => setMonth(Number(e.target.value))}
+                    className="h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 text-xs font-semibold"
+                  >
+                    {MONTH_NAMES_ES.map((mName, idx) => (
+                      <option key={mName} value={idx + 1}>
+                        {mName}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Año del reporte"
+                    value={year}
+                    onChange={(e) => setYear(Number(e.target.value))}
+                    className="h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 text-xs font-semibold font-mono tabular-nums"
+                  >
+                    {[todayYear - 1, todayYear, todayYear + 1].map((y) => (
+                      <option key={y} value={y}>
+                        {y}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => shiftMonth(1)}
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+
+              {scope === 'quarter' && (
+                <div className="flex items-center gap-2">
+                  {([1, 2, 3, 4] as const).map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      onClick={() => setQuarter(q)}
+                      className={cn(
+                        'h-9 rounded-lg border px-3 text-xs font-semibold',
+                        quarter === q
+                          ? 'border-indigo-600 bg-indigo-600 text-white'
+                          : 'border-slate-200 dark:border-slate-700'
+                      )}
+                    >
+                      Q{q}
+                    </button>
+                  ))}
+                  <select
+                    aria-label="Año trimestral"
+                    value={year}
+                    onChange={(e) => setYear(Number(e.target.value))}
+                    className="h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 text-xs font-semibold font-mono"
+                  >
+                    {[todayYear - 1, todayYear, todayYear + 1].map((y) => (
+                      <option key={y} value={y}>
+                        {y}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Folder Destination Status */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3.5 text-xs space-y-2 lg:max-w-sm">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5">
+                {dirStatus?.hasConfiguredFolder ? (
+                  <FolderCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                ) : (
+                  <FolderOpen className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                )}
+                {dirStatus?.hasConfiguredFolder
+                  ? `Carpeta: ${dirStatus.folderName}`
+                  : 'Sin carpeta predeterminada'}
+              </span>
+              {dirStatus?.supportedDirectoryPicker && (
+                <button
+                  type="button"
+                  onClick={handleChooseFolderHere}
+                  className="font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 whitespace-nowrap"
+                >
+                  {dirStatus.hasConfiguredFolder ? 'Cambiar' : 'Seleccionar carpeta'}
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+              {dirStatus?.hasConfiguredFolder
+                ? 'El PDF se guardará directamente en tu carpeta elegida sin ir a Descargas.'
+                : 'Puedes elegir dónde guardar cada archivo al exportar o vincular una carpeta fija.'}
+            </p>
+          </div>
+        </div>
+
+        {/* Cutoff & Formatting Checkboxes */}
+        <div className="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-3">
+          <label className="flex items-start gap-2.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={useSmartLastDataCutoff}
+              onChange={(e) => setUseSmartLastDataCutoff(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600"
+            />
+            <div>
+              <span className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                Calcular cumplimiento hasta la última fecha con datos registrados
+              </span>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {analytics.cutoffDescription}
+              </p>
+            </div>
+          </label>
+
+          {!useSmartLastDataCutoff && (
+            <div className="pl-6 flex flex-wrap items-center gap-4 text-xs">
+              <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="radio"
+                  name="secondaryCutoff"
+                  checked={secondaryCutoff === 'today'}
+                  onChange={() => setSecondaryCutoff('today')}
+                />
+                <span>Hasta el día de hoy ({formatHumanDateEs(todayKey)})</span>
+              </label>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="radio"
+                  name="secondaryCutoff"
+                  checked={secondaryCutoff === 'full_period'}
+                  onChange={() => setSecondaryCutoff('full_period')}
+                />
+                <span>Período completo</span>
+              </label>
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-5 pt-1">
+            {scope === 'month' && (
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeMonthlyMatrix}
+                  onChange={(e) => setIncludeMonthlyMatrix(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                />
+                Incluir matriz diaria del mes (orientación horizontal)
+              </label>
+            )}
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeSignature}
+                onChange={(e) => setIncludeSignature(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+              />
+              Incluir espacio para firma del responsable
+            </label>
+          </div>
+        </div>
+
+        {/* Export Actions */}
+        <div className="border-t border-slate-100 dark:border-slate-800 pt-4 flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            disabled={generating}
+            onClick={() => handleExportPdf('auto')}
+            className="inline-flex h-11 items-center gap-2 rounded-xl bg-indigo-600 px-5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+          >
+            <FileText className="h-4 w-4" />
+            {dirStatus?.hasConfiguredFolder
+              ? `Guardar PDF en "${dirStatus.folderName}"`
+              : 'Generar y guardar PDF'}
+          </button>
+
+          {dirStatus?.supportedSavePicker && (
+            <button
+              type="button"
+              disabled={generating}
+              onClick={() => handleExportPdf('picker')}
+              className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+            >
+              <FolderOpen className="h-4 w-4" />
+              Guardar en otra carpeta...
+            </button>
+          )}
+
+          <button
+            type="button"
+            disabled={generating}
+            onClick={() => handleExportPdf('download')}
+            className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+          >
+            <Download className="h-4 w-4" />
+            Descarga directa
+          </button>
+
+          {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+            <button
+              type="button"
+              disabled={generating}
+              onClick={() => handleExportPdf('share')}
+              className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-4 text-xs font-semibold text-slate-700 dark:text-slate-200"
+            >
+              <Share2 className="h-4 w-4" />
+              Compartir
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* Live Preview of Report Content */}
+      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+        <div className="border-b border-slate-200 dark:border-slate-800 p-4 sm:p-5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
+              Vista previa de datos del reporte · {periodMeta.periodLabel}
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {analytics.cutoffDescription}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-4 text-xs font-mono tabular-nums">
+            <span>
+              Prog: <strong>{analytics.totals.scheduled}</strong>
+            </span>
+            <span className="text-emerald-600 dark:text-emerald-400">
+              Entreg: <strong>{analytics.totals.delivered}</strong>
+            </span>
+            <span className="text-amber-600 dark:text-amber-400">
+              Pend: <strong>{analytics.totals.pending}</strong>
+            </span>
+            <span className="text-indigo-600 dark:text-indigo-400">
+              Cumpl: <strong>{analytics.totals.compliancePct.toFixed(1)}%</strong>
+            </span>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto custom-scrollbar">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 font-semibold text-slate-600 dark:text-slate-400">
+                <th className="py-2.5 px-4 w-12 text-center">Nº</th>
+                <th className="py-2.5 px-4">Programa</th>
+                <th className="py-2.5 px-3 text-center">Frec.</th>
+                <th className="py-2.5 px-3 text-right">Programadas</th>
+                <th className="py-2.5 px-3 text-right">Entregadas</th>
+                <th className="py-2.5 px-3 text-right">Pendientes</th>
+                <th className="py-2.5 px-4 text-right">% Cumplimiento</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {analytics.programStats.map((row, idx) => (
+                <tr key={row.program.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                  <td className="py-2 px-4 text-center font-mono tabular-nums text-slate-400">
+                    {idx + 1}
+                  </td>
+                  <td className="py-2 px-4 font-medium text-slate-900 dark:text-slate-100">
+                    {row.program.name}
+                  </td>
+                  <td className="py-2 px-3 text-center font-mono text-slate-500">
+                    {row.frequencyLabel}
+                  </td>
+                  <td className="py-2 px-3 text-right font-mono tabular-nums">{row.scheduled}</td>
+                  <td className="py-2 px-3 text-right font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+                    {row.delivered}
+                  </td>
+                  <td className="py-2 px-3 text-right font-mono tabular-nums text-amber-600 dark:text-amber-400">
+                    {row.pending}
+                  </td>
+                  <td className="py-2 px-4 text-right font-mono tabular-nums font-semibold">
+                    {row.compliancePct !== null ? `${row.compliancePct.toFixed(1)}%` : 'N/A'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+};
