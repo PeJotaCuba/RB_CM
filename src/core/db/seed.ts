@@ -57,6 +57,10 @@ export async function ensureInitialSeed(): Promise<void> {
     if (!alreadySeeded) {
       await setSetting('initialSeedCompleted', true);
     }
+    const currentStation = await getSetting<string>('stationName', '');
+    if (!currentStation || currentStation === 'RadioControl Musical') {
+      await setSetting('stationName', 'RB Control Musical');
+    }
     return;
   }
 
@@ -78,7 +82,7 @@ export async function ensureInitialSeed(): Promise<void> {
 
   await db.transaction('rw', db.programs, db.settings, db.auditLog, async () => {
     await db.programs.bulkAdd(rows);
-    await setSetting('stationName', 'RadioControl Musical');
+    await setSetting('stationName', 'RB Control Musical');
     await setSetting('initialSeedCompleted', true);
     await logAudit('seed', `Catálogo inicial cargado (${rows.length} programas)`);
   });

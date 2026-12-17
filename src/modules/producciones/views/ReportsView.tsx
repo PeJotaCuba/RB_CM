@@ -5,12 +5,22 @@ import {
   Download,
   FileText,
   FolderCheck,
+  FolderKey,
   FolderOpen,
+  RefreshCw,
   Share2,
 } from 'lucide-react';
 import { useToast } from '../../../core/components/ToastProvider';
 import {
+  fieldClassName,
+  PageHeader,
+  RBButton,
+  SegmentedControl,
+  SurfaceCard,
+} from '../../../core/components/ui';
+import {
   getDirectoryStatus,
+  recoverDirectoryPermission,
   selectDefaultDirectory,
   smartExportFile,
   type DirectoryStatus,
@@ -55,7 +65,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     (Math.floor((todayMonth - 1) / 3) + 1) as 1 | 2 | 3 | 4
   );
 
-  // Smart cutoff checkbox enabled by default
   const [useSmartLastDataCutoff, setUseSmartLastDataCutoff] = useState<boolean>(true);
   const [secondaryCutoff, setSecondaryCutoff] = useState<'today' | 'full_period'>('today');
 
@@ -145,7 +154,25 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       showToast({
         title: 'Aviso sobre carpeta',
         description: res.error,
-        variant: 'info',
+        variant: res.blockedByBrowser ? 'warning' : 'info',
+      });
+    }
+  };
+
+  const handleRecoverFolderHere = async () => {
+    const res = await recoverDirectoryPermission();
+    await refreshDirStatus();
+    if (res.success) {
+      showToast({
+        title: 'Permiso recuperado',
+        description: `Los PDFs volverán a guardarse en "${res.folderName}".`,
+        variant: 'success',
+      });
+    } else if (res.error) {
+      showToast({
+        title: 'No se pudo recuperar el permiso',
+        description: res.error,
+        variant: 'warning',
       });
     }
   };
@@ -170,7 +197,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         filename,
         blob,
         mimeType: 'application/pdf',
-        description: 'Reporte PDF de Control Musical',
+        description: 'Reporte PDF de RB Control Musical',
         extensions: ['.pdf'],
         mode,
       });
@@ -194,55 +221,60 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <PageHeader
+        title="Reportes PDF y estadísticas"
+        subtitle="Genera informes semanales, mensuales o trimestrales con corte inteligente"
+        actions={
+          <RBButton
+            variant="primary"
+            size="md"
+            disabled={generating}
+            onClick={() => handleExportPdf('auto')}
+          >
+            <FileText className="h-4 w-4" />
+            {dirStatus?.hasConfiguredFolder
+              ? `Guardar PDF en "${dirStatus.folderName}"`
+              : 'Generar y guardar PDF'}
+          </RBButton>
+        }
+      />
+
       {/* Configuration Panel */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6 space-y-5">
+      <SurfaceCard className="p-4 sm:p-6 space-y-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="space-y-3">
-            <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
-              Configurar reporte PDF
+            <h2 className="font-display text-base font-bold text-[#0B224B] dark:text-slate-100">
+              Configuración del informe
             </h2>
 
-            {/* Scope Selector */}
             <div className="flex flex-wrap items-center gap-3">
-              <div className="inline-flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
-                {(
-                  [
-                    { id: 'week', label: 'Semanal' },
-                    { id: 'month', label: 'Mensual' },
-                    { id: 'quarter', label: 'Trimestral' },
-                  ] as const
-                ).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setScope(item.id)}
-                    className={cn(
-                      'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors',
-                      scope === item.id
-                        ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
-                        : 'text-slate-600 dark:text-slate-400'
-                    )}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
+              <SegmentedControl
+                value={scope}
+                onChange={setScope}
+                options={[
+                  { id: 'week', label: 'Semanal' },
+                  { id: 'month', label: 'Mensual' },
+                  { id: 'quarter', label: 'Trimestral' },
+                ]}
+              />
 
               {scope === 'week' && (
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setWeekRefDate((d) => addDaysToDateKey(d, -7))}
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700"
+                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#CBD7EA] dark:border-slate-700"
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
-                  <span className="text-xs font-semibold px-2">{periodMeta.periodLabel}</span>
+                  <span className="text-xs font-semibold px-2 text-[#0B224B] dark:text-slate-200">
+                    {periodMeta.periodLabel}
+                  </span>
                   <button
                     type="button"
                     onClick={() => setWeekRefDate((d) => addDaysToDateKey(d, 7))}
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700"
+                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#CBD7EA] dark:border-slate-700"
                   >
                     <ChevronRight className="h-4 w-4" />
                   </button>
@@ -254,7 +286,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => shiftMonth(-1)}
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700"
+                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#CBD7EA] dark:border-slate-700"
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
@@ -262,7 +294,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     aria-label="Mes del reporte"
                     value={month}
                     onChange={(e) => setMonth(Number(e.target.value))}
-                    className="h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 text-xs font-semibold"
+                    className={cn(fieldClassName, 'h-9 px-2.5 text-xs font-semibold')}
                   >
                     {MONTH_NAMES_ES.map((mName, idx) => (
                       <option key={mName} value={idx + 1}>
@@ -274,7 +306,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     aria-label="Año del reporte"
                     value={year}
                     onChange={(e) => setYear(Number(e.target.value))}
-                    className="h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 text-xs font-semibold font-mono tabular-nums"
+                    className={cn(fieldClassName, 'h-9 px-2.5 text-xs font-semibold font-mono tabular-nums')}
                   >
                     {[todayYear - 1, todayYear, todayYear + 1].map((y) => (
                       <option key={y} value={y}>
@@ -285,7 +317,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => shiftMonth(1)}
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700"
+                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#CBD7EA] dark:border-slate-700"
                   >
                     <ChevronRight className="h-4 w-4" />
                   </button>
@@ -300,10 +332,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       type="button"
                       onClick={() => setQuarter(q)}
                       className={cn(
-                        'h-9 rounded-lg border px-3 text-xs font-semibold',
+                        'h-9 rounded-xl border px-3 text-xs font-semibold',
                         quarter === q
-                          ? 'border-indigo-600 bg-indigo-600 text-white'
-                          : 'border-slate-200 dark:border-slate-700'
+                          ? 'border-[#0D5BD9] bg-[#0D5BD9] text-white'
+                          : 'border-[#CBD7EA] dark:border-slate-700'
                       )}
                     >
                       Q{q}
@@ -313,7 +345,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     aria-label="Año trimestral"
                     value={year}
                     onChange={(e) => setYear(Number(e.target.value))}
-                    className="h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 text-xs font-semibold font-mono"
+                    className={cn(fieldClassName, 'h-9 px-2.5 text-xs font-semibold font-mono')}
                   >
                     {[todayYear - 1, todayYear, todayYear + 1].map((y) => (
                       <option key={y} value={y}>
@@ -327,50 +359,85 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
 
           {/* Folder Destination Status */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3.5 text-xs space-y-2 lg:max-w-sm">
+          <div
+            className={cn(
+              'rounded-xl border p-3.5 text-xs space-y-2 lg:max-w-sm',
+              dirStatus?.state === 'needs_permission'
+                ? 'border-[#F2C6C6] bg-[#FDECEC] dark:border-red-900/60 dark:bg-red-950/30'
+                : 'border-[#DCE4F0] dark:border-slate-800 bg-[#F4F7FC] dark:bg-slate-950/60'
+            )}
+          >
             <div className="flex items-center justify-between gap-2">
-              <span className="font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5">
-                {dirStatus?.hasConfiguredFolder ? (
-                  <FolderCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              <span className="font-semibold text-[#0B224B] dark:text-slate-200 inline-flex items-center gap-1.5 min-w-0">
+                {dirStatus?.state === 'valid' ? (
+                  <FolderCheck className="h-4 w-4 text-[#0D5BD9] dark:text-blue-400 shrink-0" />
+                ) : dirStatus?.state === 'needs_permission' ? (
+                  <FolderKey className="h-4 w-4 text-[#C62828] dark:text-red-400 shrink-0" />
                 ) : (
-                  <FolderOpen className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                  <FolderOpen className="h-4 w-4 text-[#0D5BD9] dark:text-blue-400 shrink-0" />
                 )}
-                {dirStatus?.hasConfiguredFolder
-                  ? `Carpeta: ${dirStatus.folderName}`
-                  : 'Sin carpeta predeterminada'}
+                <span className="truncate">
+                  {dirStatus?.state === 'valid'
+                    ? `Carpeta: ${dirStatus.folderName}`
+                    : dirStatus?.state === 'needs_permission'
+                    ? `Permiso pendiente: ${dirStatus.pendingFolderName}`
+                    : dirStatus?.state === 'unsupported'
+                    ? 'Guardado local sin carpeta fija'
+                    : 'Sin carpeta configurada'}
+                </span>
               </span>
-              {dirStatus?.supportedDirectoryPicker && (
-                <button
-                  type="button"
-                  onClick={handleChooseFolderHere}
-                  className="font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 whitespace-nowrap"
-                >
-                  {dirStatus.hasConfiguredFolder ? 'Cambiar' : 'Seleccionar carpeta'}
-                </button>
-              )}
+              <div className="flex items-center gap-2 shrink-0">
+                {dirStatus?.state === 'needs_permission' && (
+                  <button
+                    type="button"
+                    onClick={handleRecoverFolderHere}
+                    className="inline-flex items-center gap-1 font-semibold text-[#C62828] hover:text-[#9F1D1D] dark:text-red-400 whitespace-nowrap"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    Recuperar
+                  </button>
+                )}
+                {dirStatus?.supportedDirectoryPicker && (
+                  <button
+                    type="button"
+                    onClick={handleChooseFolderHere}
+                    className="font-semibold text-[#0D5BD9] hover:text-[#0B4EC0] dark:text-blue-400 whitespace-nowrap"
+                  >
+                    {dirStatus.state === 'valid'
+                      ? 'Cambiar'
+                      : dirStatus.state === 'needs_permission'
+                      ? 'Otra carpeta'
+                      : 'Elegir carpeta'}
+                  </button>
+                )}
+              </div>
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-              {dirStatus?.hasConfiguredFolder
+            <p className="text-[11px] text-[#556987] dark:text-slate-400 leading-relaxed">
+              {dirStatus?.state === 'valid'
                 ? 'El PDF se guardará directamente en tu carpeta elegida sin ir a Descargas.'
-                : 'Puedes elegir dónde guardar cada archivo al exportar o vincular una carpeta fija.'}
+                : dirStatus?.state === 'needs_permission'
+                ? 'Confirma el permiso para seguir guardando en esa carpeta o descarga el PDF localmente.'
+                : dirStatus?.state === 'unsupported'
+                ? 'Este navegador descargará o guardará el PDF localmente sin necesidad de internet.'
+                : 'Puedes elegir una carpeta fija o guardar/descargar el PDF en tu dispositivo al exportar.'}
             </p>
           </div>
         </div>
 
         {/* Cutoff & Formatting Checkboxes */}
-        <div className="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-3">
+        <div className="border-t border-[#EDF2FA] dark:border-slate-800 pt-4 space-y-3">
           <label className="flex items-start gap-2.5 cursor-pointer">
             <input
               type="checkbox"
               checked={useSmartLastDataCutoff}
               onChange={(e) => setUseSmartLastDataCutoff(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600"
+              className="mt-0.5 h-4 w-4 rounded border-[#CBD7EA] text-[#0D5BD9]"
             />
             <div>
-              <span className="text-sm font-medium text-slate-800 dark:text-slate-200">
+              <span className="text-sm font-semibold text-[#0F2347] dark:text-slate-200">
                 Calcular cumplimiento hasta la última fecha con datos registrados
               </span>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[#556987] dark:text-slate-400">
                 {analytics.cutoffDescription}
               </p>
             </div>
@@ -401,22 +468,22 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
           <div className="flex flex-wrap gap-5 pt-1">
             {scope === 'month' && (
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-[#3F5475] dark:text-slate-300 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={includeMonthlyMatrix}
                   onChange={(e) => setIncludeMonthlyMatrix(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                  className="h-4 w-4 rounded border-[#CBD7EA] text-[#0D5BD9]"
                 />
                 Incluir matriz diaria del mes (orientación horizontal)
               </label>
             )}
-            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#3F5475] dark:text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={includeSignature}
                 onChange={(e) => setIncludeSignature(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                className="h-4 w-4 rounded border-[#CBD7EA] text-[#0D5BD9]"
               />
               Incluir espacio para firma del responsable
             </label>
@@ -424,77 +491,65 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         </div>
 
         {/* Export Actions */}
-        <div className="border-t border-slate-100 dark:border-slate-800 pt-4 flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            disabled={generating}
-            onClick={() => handleExportPdf('auto')}
-            className="inline-flex h-11 items-center gap-2 rounded-xl bg-indigo-600 px-5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 transition-colors"
-          >
-            <FileText className="h-4 w-4" />
-            {dirStatus?.hasConfiguredFolder
-              ? `Guardar PDF en "${dirStatus.folderName}"`
-              : 'Generar y guardar PDF'}
-          </button>
-
+        <div className="border-t border-[#EDF2FA] dark:border-slate-800 pt-4 flex flex-wrap items-center gap-2.5">
           {dirStatus?.supportedSavePicker && (
-            <button
-              type="button"
+            <RBButton
+              variant="secondary"
+              size="lg"
               disabled={generating}
               onClick={() => handleExportPdf('picker')}
-              className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
             >
-              <FolderOpen className="h-4 w-4" />
+              <FolderOpen className="h-4 w-4 text-[#0D5BD9]" />
               Guardar en otra carpeta...
-            </button>
+            </RBButton>
           )}
 
-          <button
-            type="button"
+          <RBButton
+            variant="secondary"
+            size="lg"
             disabled={generating}
             onClick={() => handleExportPdf('download')}
-            className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
           >
-            <Download className="h-4 w-4" />
+            <Download className="h-4 w-4 text-[#0D5BD9]" />
             Descarga directa
-          </button>
+          </RBButton>
 
           {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
-            <button
-              type="button"
+            <RBButton
+              variant="secondary"
+              size="lg"
               disabled={generating}
               onClick={() => handleExportPdf('share')}
-              className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-4 text-xs font-semibold text-slate-700 dark:text-slate-200"
             >
-              <Share2 className="h-4 w-4" />
+              <Share2 className="h-4 w-4 text-[#0D5BD9]" />
               Compartir
-            </button>
+            </RBButton>
           )}
         </div>
-      </section>
+      </SurfaceCard>
 
-      {/* Live Preview of Report Content */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-        <div className="border-b border-slate-200 dark:border-slate-800 p-4 sm:p-5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      {/* Live Preview */}
+      <SurfaceCard className="overflow-hidden">
+        <div className="border-b border-[#DCE4F0] dark:border-slate-800 p-4 sm:p-5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
+            <h3 className="font-display text-sm font-bold text-[#0B224B] dark:text-slate-100">
               Vista previa de datos del reporte · {periodMeta.periodLabel}
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-[#556987] dark:text-slate-400">
               {analytics.cutoffDescription}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-4 text-xs font-mono tabular-nums">
-            <span>
+            <span className="text-[#0F2347] dark:text-slate-200">
               Prog: <strong>{analytics.totals.scheduled}</strong>
             </span>
-            <span className="text-emerald-600 dark:text-emerald-400">
+            <span className="text-[#0D5BD9] dark:text-blue-400">
               Entreg: <strong>{analytics.totals.delivered}</strong>
             </span>
-            <span className="text-amber-600 dark:text-amber-400">
+            <span className="text-[#C62828] dark:text-red-400">
               Pend: <strong>{analytics.totals.pending}</strong>
             </span>
-            <span className="text-indigo-600 dark:text-indigo-400">
+            <span className="text-[#0B2C6F] dark:text-blue-300">
               Cumpl: <strong>{analytics.totals.compliancePct.toFixed(1)}%</strong>
             </span>
           </div>
@@ -503,7 +558,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         <div className="overflow-x-auto custom-scrollbar">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 font-semibold text-slate-600 dark:text-slate-400">
+              <tr className="border-b border-[#DCE4F0] dark:border-slate-800 bg-[#F4F7FC] dark:bg-slate-950/60 font-semibold text-[#465B7C] dark:text-slate-400">
                 <th className="py-2.5 px-4 w-12 text-center">Nº</th>
                 <th className="py-2.5 px-4">Programa</th>
                 <th className="py-2.5 px-3 text-center">Frec.</th>
@@ -513,26 +568,26 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 <th className="py-2.5 px-4 text-right">% Cumplimiento</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-[#EDF2FA] dark:divide-slate-800">
               {analytics.programStats.map((row, idx) => (
-                <tr key={row.program.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
-                  <td className="py-2 px-4 text-center font-mono tabular-nums text-slate-400">
+                <tr key={row.program.id} className="hover:bg-[#F8FAFD] dark:hover:bg-slate-800/30">
+                  <td className="py-2 px-4 text-center font-mono tabular-nums text-[#7E90AC]">
                     {idx + 1}
                   </td>
-                  <td className="py-2 px-4 font-medium text-slate-900 dark:text-slate-100">
+                  <td className="py-2 px-4 font-semibold text-[#0F2347] dark:text-slate-100">
                     {row.program.name}
                   </td>
-                  <td className="py-2 px-3 text-center font-mono text-slate-500">
+                  <td className="py-2 px-3 text-center font-mono text-[#556987]">
                     {row.frequencyLabel}
                   </td>
                   <td className="py-2 px-3 text-right font-mono tabular-nums">{row.scheduled}</td>
-                  <td className="py-2 px-3 text-right font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+                  <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-[#0D5BD9] dark:text-blue-400">
                     {row.delivered}
                   </td>
-                  <td className="py-2 px-3 text-right font-mono tabular-nums text-amber-600 dark:text-amber-400">
+                  <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-[#C62828] dark:text-red-400">
                     {row.pending}
                   </td>
-                  <td className="py-2 px-4 text-right font-mono tabular-nums font-semibold">
+                  <td className="py-2 px-4 text-right font-mono tabular-nums font-bold text-[#0B224B] dark:text-slate-200">
                     {row.compliancePct !== null ? `${row.compliancePct.toFixed(1)}%` : 'N/A'}
                   </td>
                 </tr>
@@ -540,7 +595,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </tbody>
           </table>
         </div>
-      </section>
+      </SurfaceCard>
     </div>
   );
 };

@@ -12,7 +12,7 @@ export function buildBackupFilename(): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   const datePart = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   const timePart = `${pad(now.getHours())}${pad(now.getMinutes())}`;
-  return `Respaldo_RadioControl_${datePart}_${timePart}.json`;
+  return `Respaldo_RB_Control_${datePart}_${timePart}.json`;
 }
 
 export async function createFullBackupPayload(): Promise<{
@@ -23,13 +23,13 @@ export async function createFullBackupPayload(): Promise<{
   const [programs, deliveries, stationName, theme] = await Promise.all([
     db.programs.orderBy('orderIndex').toArray(),
     db.deliveries.toArray(),
-    getSetting<string>('stationName', 'RadioControl Musical'),
-    getSetting<ThemePreference>('theme', 'system'),
+    getSetting<string>('stationName', 'RB Control Musical'),
+    getSetting<ThemePreference>('theme', 'light'),
   ]);
 
   const payload: RadioControlBackup = {
     schemaVersion: 1,
-    app: 'RadioControl Musical',
+    app: 'RB Control Musical',
     exportedAt: new Date().toISOString(),
     stationName,
     settings: {
@@ -98,7 +98,7 @@ export function validateAndPreviewBackup(rawText: string): BackupPreview {
       minDate: dates.length > 0 ? dates[0] : null,
       maxDate: dates.length > 0 ? dates[dates.length - 1] : null,
       exportedAt: parsed.exportedAt || '',
-      stationName: parsed.stationName || parsed.settings?.stationName || 'RadioControl Musical',
+      stationName: parsed.stationName || parsed.settings?.stationName || 'RB Control Musical',
     };
   } catch {
     return {

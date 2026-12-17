@@ -6,19 +6,28 @@ import {
   Download,
   FileSpreadsheet,
   FolderCheck,
+  FolderKey,
   FolderOpen,
   HardDriveDownload,
   Monitor,
   Moon,
   RefreshCw,
   Save,
+  ShieldCheck,
   Sun,
   Trash2,
   Upload,
 } from 'lucide-react';
 import { PWAInstallButton } from '../../../core/components/PWAInstallButton';
 import { useToast } from '../../../core/components/ToastProvider';
+import {
+  fieldClassName,
+  PageHeader,
+  RBButton,
+  SurfaceCard,
+} from '../../../core/components/ui';
 import { db, setSetting } from '../../../core/db/database';
+import { useOnlineStatus } from '../../../core/hooks/useOnlineStatus';
 import {
   createFullBackupPayload,
   markBackupCompleted,
@@ -28,6 +37,7 @@ import {
 import {
   clearDefaultDirectory,
   getDirectoryStatus,
+  recoverDirectoryPermission,
   selectDefaultDirectory,
   smartExportFile,
   type DirectoryStatus,
@@ -60,8 +70,11 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
   deliveries,
 }) => {
   const { showToast } = useToast();
+  const isOnline = useOnlineStatus();
   const [nameInput, setNameInput] = useState(stationName);
   const [dirStatus, setDirStatus] = useState<DirectoryStatus | null>(null);
+  const [swReady, setSwReady] = useState(false);
+  const [storagePersisted, setStoragePersisted] = useState<boolean | null>(null);
   const [backupPreview, setBackupPreview] = useState<BackupPreview | null>(null);
   const [restoring, setRestoring] = useState(false);
   const [confirmClearDeliveries, setConfirmClearDeliveries] = useState(false);
@@ -81,6 +94,22 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
 
   useEffect(() => {
     refreshDirStatus();
+
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker
+        .getRegistration()
+        .then((reg) => {
+          setSwReady(Boolean(reg && (reg.active || reg.waiting || reg.installing)));
+        })
+        .catch(() => setSwReady(false));
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.storage?.persisted) {
+      navigator.storage
+        .persisted()
+        .then((persisted) => setStoragePersisted(persisted))
+        .catch(() => setStoragePersisted(null));
+    }
   }, []);
 
   const backupWarning = React.useMemo(() => {
@@ -115,11 +144,11 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
 
   const handleSaveStationName = async (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = nameInput.trim() || 'RadioControl Musical';
+    const clean = nameInput.trim() || 'RB Control Musical';
     await onStationNameChange(clean);
     showToast({
       title: 'Nombre actualizado',
-      description: `La emisora ahora se identifica como "${clean}".`,
+      description: `La aplicación ahora muestra "${clean}".`,
       variant: 'success',
     });
   };
@@ -135,9 +164,27 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
       });
     } else if (res.error) {
       showToast({
-        title: 'No se vinculó carpeta fija',
+        title: res.blockedByBrowser ? 'Acceso directo a carpetas no permitido' : 'No se vinculó carpeta fija',
         description: res.error,
-        variant: 'info',
+        variant: res.blockedByBrowser ? 'warning' : 'info',
+      });
+    }
+  };
+
+  const handleRecoverFolder = async () => {
+    const res = await recoverDirectoryPermission();
+    await refreshDirStatus();
+    if (res.success) {
+      showToast({
+        title: 'Permiso recuperado',
+        description: `La carpeta "${res.folderName}" vuelve a estar activa para guardar PDF y JSON.`,
+        variant: 'success',
+      });
+    } else if (res.error) {
+      showToast({
+        title: 'No se pudo recuperar el permiso',
+        description: res.error,
+        variant: 'warning',
       });
     }
   };
@@ -158,7 +205,7 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
       filename,
       blob,
       mimeType: 'application/json',
-      description: 'Respaldo RadioControl (.json)',
+      description: 'Respaldo RB Control Musical (.json)',
       extensions: ['.json'],
       mode,
     });
@@ -242,27 +289,42 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
   };
 
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="space-y-5 max-w-5xl">
+      <PageHeader
+        title="Respaldos y configuración"
+        subtitle="Gestión de copias de seguridad, carpeta local de Radio Bayamo y preferencias"
+        actions={
+          <RBButton
+            variant="primary"
+            size="md"
+            onClick={() => handleExportJsonBackup('auto')}
+          >
+            <HardDriveDownload className="h-4 w-4" />
+            Respaldar ahora
+          </RBButton>
+        }
+      />
+
       {/* Smart Backup Status Banner */}
       <section
         className={cn(
           'rounded-2xl border p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between',
           backupWarning.needsBackup
-            ? 'border-amber-200 bg-amber-50/80 dark:border-amber-900/60 dark:bg-amber-950/30'
-            : 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-900/60 dark:bg-emerald-950/30'
+            ? 'border-[#F2C6C6] bg-[#FDECEC] dark:border-red-900/60 dark:bg-red-950/30'
+            : 'border-[#BFD6FB] bg-[#EEF4FF] dark:border-blue-900/60 dark:bg-blue-950/30'
         )}
       >
         <div className="flex items-start gap-3">
           {backupWarning.needsBackup ? (
-            <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <AlertTriangle className="h-5 w-5 text-[#C62828] dark:text-red-400 shrink-0 mt-0.5" />
           ) : (
-            <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+            <CheckCircle2 className="h-5 w-5 text-[#0D5BD9] dark:text-blue-400 shrink-0 mt-0.5" />
           )}
           <div>
-            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <p className="text-sm font-bold text-[#0B224B] dark:text-slate-100">
               {backupWarning.message}
             </p>
-            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-[#465B7C] dark:text-slate-400 mt-0.5">
               Último respaldo:{' '}
               {lastBackupAt
                 ? new Date(lastBackupAt).toLocaleString('es-ES', {
@@ -274,24 +336,16 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => handleExportJsonBackup('auto')}
-          className="inline-flex h-10 items-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors whitespace-nowrap shrink-0"
-        >
-          <HardDriveDownload className="h-4 w-4" />
-          Respaldar ahora
-        </button>
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Station Identity & Theme */}
-        <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-5">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* Identity & Appearance */}
+        <SurfaceCard className="p-5 space-y-5">
           <div>
-            <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
-              Identidad de la emisora y apariencia
+            <h2 className="font-display text-base font-bold text-[#0B224B] dark:text-slate-100">
+              Identidad y apariencia
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-[#556987] dark:text-slate-400 mt-0.5">
               El nombre configurado aparece en el menú lateral y en los encabezados PDF.
             </p>
           </div>
@@ -299,9 +353,9 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
           <form onSubmit={handleSaveStationName} className="space-y-2">
             <label
               htmlFor="station-name-input"
-              className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              className="block text-xs font-semibold text-[#0F2347] dark:text-slate-300"
             >
-              Nombre de la emisora / aplicación
+              Nombre de la aplicación / emisora
             </label>
             <div className="flex gap-2">
               <input
@@ -309,20 +363,17 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
                 type="text"
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
-                className="h-10 flex-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm"
+                className={cn(fieldClassName, 'flex-1')}
               />
-              <button
-                type="submit"
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-slate-900 dark:bg-indigo-600 px-4 text-xs font-semibold text-white hover:opacity-90"
-              >
+              <RBButton type="submit" variant="primary" size="md">
                 <Save className="h-3.5 w-3.5" />
                 Guardar
-              </button>
+              </RBButton>
             </div>
           </form>
 
           <div>
-            <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+            <span className="block text-xs font-semibold text-[#0F2347] dark:text-slate-300 mb-2">
               Tema de interfaz
             </span>
             <div className="grid grid-cols-3 gap-2">
@@ -340,8 +391,8 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
                   className={cn(
                     'flex items-center justify-center gap-2 rounded-xl border py-2.5 text-xs font-semibold transition-colors',
                     theme === opt.id
-                      ? 'border-indigo-600 bg-indigo-50 text-indigo-700 dark:border-indigo-500 dark:bg-indigo-950/60 dark:text-indigo-300'
-                      : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      ? 'border-[#0D5BD9] bg-[#E9F1FE] text-[#0B2C6F] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-200'
+                      : 'border-[#DCE4F0] dark:border-slate-800 hover:bg-[#F8FAFD] dark:hover:bg-slate-800'
                   )}
                 >
                   {opt.icon}
@@ -351,109 +402,154 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
             </div>
           </div>
 
-          <div className="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-2">
-            <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Instalación Offline (PWA)
-            </h3>
+          <div className="border-t border-[#EDF2FA] dark:border-slate-800 pt-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold text-[#0F2347] dark:text-slate-300">
+                Instalación y uso sin internet (PWA)
+              </h3>
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0D5BD9] dark:text-blue-400">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                {swReady ? 'Caché offline lista' : 'Preparando caché...'}
+              </span>
+            </div>
             <PWAInstallButton showStatusWhenUnavailable />
-          </div>
-        </section>
-
-        {/* Local Folder Configuration (PC) */}
-        <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
-                Carpeta de trabajo en tu ordenador
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Guarda tus PDFs y respaldos directamente en la carpeta que elijas (sin ir por defecto a Descargas).
+            <div className="rounded-xl border border-[#DCE4F0] dark:border-slate-800 bg-[#F4F7FC] dark:bg-slate-950/60 p-3 text-[11px] text-[#465B7C] dark:text-slate-400 space-y-1">
+              <p>
+                <strong>Estado actual:</strong> {isOnline ? 'En línea' : 'Sin conexión (operando en modo local)'} ·{' '}
+                {storagePersisted ? 'Almacenamiento persistente protegido' : 'IndexedDB local activo'}
+              </p>
+              <p>
+                Todos los registros, consultas, informes PDF y respaldos JSON funcionan sin servidor ni CDN tras la carga inicial.
               </p>
             </div>
-            {dirStatus?.hasConfiguredFolder ? (
-              <FolderCheck className="h-6 w-6 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          </div>
+        </SurfaceCard>
+
+        {/* Local Folder Configuration */}
+        <SurfaceCard className="p-5 space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="font-display text-base font-bold text-[#0B224B] dark:text-slate-100">
+                Carpeta de trabajo en tu dispositivo
+              </h2>
+              <p className="text-xs text-[#556987] dark:text-slate-400 mt-0.5">
+                Guarda tus PDFs y respaldos JSON directamente en la carpeta que elijas sin depender de internet.
+              </p>
+            </div>
+            {dirStatus?.state === 'valid' ? (
+              <FolderCheck className="h-6 w-6 text-[#0D5BD9] dark:text-blue-400 shrink-0" />
+            ) : dirStatus?.state === 'needs_permission' ? (
+              <FolderKey className="h-6 w-6 text-[#C62828] dark:text-red-400 shrink-0" />
             ) : (
-              <FolderOpen className="h-6 w-6 text-slate-400 shrink-0" />
+              <FolderOpen className="h-6 w-6 text-[#7E90AC] shrink-0" />
             )}
           </div>
 
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-4">
-            <p className="text-xs text-slate-500 dark:text-slate-400">Carpeta vinculada actual</p>
-            <p className="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-slate-100">
-              {dirStatus?.hasConfiguredFolder
-                ? dirStatus.folderName
-                : 'Ninguna carpeta seleccionada'}
+          <div
+            className={cn(
+              'rounded-xl border p-4',
+              dirStatus?.state === 'needs_permission'
+                ? 'border-[#F2C6C6] bg-[#FDECEC] dark:border-red-900/60 dark:bg-red-950/30'
+                : dirStatus?.state === 'unsupported'
+                ? 'border-[#F2C6C6]/80 bg-[#FFF7F7] dark:border-red-900/40 dark:bg-red-950/20'
+                : 'border-[#DCE4F0] dark:border-slate-800 bg-[#F4F7FC] dark:bg-slate-950/60'
+            )}
+          >
+            <p className="text-xs text-[#556987] dark:text-slate-400">
+              {dirStatus?.state === 'needs_permission'
+                ? 'Carpeta pendiente de recuperación de permiso'
+                : dirStatus?.state === 'unsupported'
+                ? 'Modo de guardado en este navegador'
+                : 'Carpeta vinculada actual'}
             </p>
+            <p className="mt-1 font-mono text-sm font-semibold text-[#0B224B] dark:text-slate-100">
+              {dirStatus?.state === 'valid'
+                ? dirStatus.folderName
+                : dirStatus?.state === 'needs_permission'
+                ? `${dirStatus.pendingFolderName} (permiso pendiente)`
+                : dirStatus?.state === 'unsupported'
+                ? 'Descarga / guardado local estándar (sin carpeta fija)'
+                : 'Ninguna carpeta configurada'}
+            </p>
+            {dirStatus?.statusMessage && dirStatus.state !== 'valid' && (
+              <p className="mt-1.5 text-xs text-[#9F1D1D] dark:text-red-300 leading-relaxed">
+                {dirStatus.statusMessage}
+              </p>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleSelectFolder}
-              className="inline-flex h-10 items-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors"
-            >
-              <FolderOpen className="h-4 w-4" />
-              {dirStatus?.hasConfiguredFolder
-                ? 'Cambiar carpeta en mi PC'
-                : 'Seleccionar carpeta en mi PC'}
-            </button>
-            {dirStatus?.hasConfiguredFolder && (
-              <button
-                type="button"
-                onClick={handleClearFolder}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+            {dirStatus?.state === 'needs_permission' && (
+              <RBButton variant="primary" size="md" onClick={handleRecoverFolder}>
+                <RefreshCw className="h-4 w-4" />
+                Recuperar permiso de «{dirStatus.pendingFolderName}»
+              </RBButton>
+            )}
+
+            {dirStatus?.supportedDirectoryPicker && (
+              <RBButton
+                variant={dirStatus?.state === 'needs_permission' ? 'secondary' : 'primary'}
+                size="md"
+                onClick={handleSelectFolder}
               >
+                <FolderOpen className="h-4 w-4" />
+                {dirStatus?.state === 'valid'
+                  ? 'Cambiar carpeta'
+                  : dirStatus?.state === 'needs_permission'
+                  ? 'Elegir otra carpeta'
+                  : 'Elegir carpeta'}
+              </RBButton>
+            )}
+
+            {(dirStatus?.state === 'valid' || dirStatus?.state === 'needs_permission') && (
+              <RBButton variant="secondary" size="md" onClick={handleClearFolder}>
                 Quitar carpeta
-              </button>
+              </RBButton>
             )}
           </div>
 
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-            Compatible con Chrome, Edge y Opera en PC. En Firefox o navegadores móviles donde la selección de carpeta no esté disponible, la aplicación utilizará automáticamente el selector de guardado o descarga estándar.
+          <p className="text-[11px] text-[#556987] dark:text-slate-400 leading-relaxed">
+            Compatible con Chrome, Edge y Opera en escritorio. En Firefox, Safari o navegadores móviles que no permiten acceso directo a carpetas, los PDFs y respaldos JSON se descargan o comparten localmente sin internet.
           </p>
-        </section>
+        </SurfaceCard>
       </div>
 
       {/* Backup Export & Restore */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-5">
+      <SurfaceCard className="p-5 space-y-5">
         <div>
-          <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
+          <h2 className="font-display text-base font-bold text-[#0B224B] dark:text-slate-100">
             Respaldo y restauración de información
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-xs text-[#556987] dark:text-slate-400 mt-0.5">
             Exporta copias de seguridad completas en formato JSON o hojas mensuales en CSV para Excel.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
+          <RBButton
+            variant="primary"
+            size="md"
             onClick={() => handleExportJsonBackup('auto')}
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-slate-900 dark:bg-indigo-600 px-4 text-xs font-semibold text-white hover:opacity-90"
           >
             <Download className="h-4 w-4" />
             Exportar Respaldo Completo (.json)
-          </button>
+          </RBButton>
 
           {dirStatus?.supportedSavePicker && (
-            <button
-              type="button"
+            <RBButton
+              variant="secondary"
+              size="md"
               onClick={() => handleExportJsonBackup('picker')}
-              className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-4 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
             >
-              <FolderOpen className="h-4 w-4" />
+              <FolderOpen className="h-4 w-4 text-[#0D5BD9]" />
               Guardar respaldo en...
-            </button>
+            </RBButton>
           )}
 
-          <button
-            type="button"
-            onClick={handleExportCurrentMonthCsv}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-4 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
-          >
-            <FileSpreadsheet className="h-4 w-4" />
+          <RBButton variant="secondary" size="md" onClick={handleExportCurrentMonthCsv}>
+            <FileSpreadsheet className="h-4 w-4 text-[#0D5BD9]" />
             Exportar {MONTH_NAMES_ES[todayMonth - 1]} (.csv)
-          </button>
+          </RBButton>
 
           <input
             ref={fileInputRef}
@@ -462,21 +558,22 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
             onChange={handleFileSelected}
             className="hidden"
           />
-          <button
-            type="button"
+          <RBButton
+            variant="secondary"
+            size="md"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 px-4 text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-950"
+            className="border-[#BFD6FB] bg-[#EEF4FF] text-[#0B2C6F] hover:bg-[#DCE8FB]"
           >
-            <Upload className="h-4 w-4" />
+            <Upload className="h-4 w-4 text-[#0D5BD9]" />
             Restaurar desde respaldo (.json)
-          </button>
+          </RBButton>
         </div>
 
         {/* Backup Validation Preview */}
         {backupPreview && (
-          <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-4 space-y-3">
+          <div className="rounded-xl border border-[#DCE4F0] dark:border-slate-700 bg-[#F4F7FC] dark:bg-slate-950 p-4 space-y-3">
             {!backupPreview.valid ? (
-              <div className="flex items-center justify-between gap-3 text-rose-600 dark:text-rose-400">
+              <div className="flex items-center justify-between gap-3 text-[#C62828] dark:text-red-400">
                 <p className="text-xs font-semibold">{backupPreview.error}</p>
                 <button
                   type="button"
@@ -489,38 +586,38 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
             ) : (
               <>
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  <h3 className="text-sm font-bold text-[#0B224B] dark:text-slate-100">
                     Vista previa del respaldo
                   </h3>
                   <button
                     type="button"
                     onClick={() => setBackupPreview(null)}
-                    className="text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                    className="text-xs text-[#556987] hover:text-[#0B224B] dark:hover:text-slate-200"
                   >
                     Cancelar
                   </button>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                   <div>
-                    <p className="text-slate-500">Emisora</p>
-                    <p className="font-semibold text-slate-900 dark:text-slate-100">
+                    <p className="text-[#556987]">Emisora</p>
+                    <p className="font-semibold text-[#0F2347] dark:text-slate-100">
                       {backupPreview.stationName}
                     </p>
                   </div>
                   <div>
-                    <p className="text-slate-500">Programas</p>
+                    <p className="text-[#556987]">Programas</p>
                     <p className="font-mono font-semibold tabular-nums">
                       {backupPreview.programCount}
                     </p>
                   </div>
                   <div>
-                    <p className="text-slate-500">Registros</p>
+                    <p className="text-[#556987]">Registros</p>
                     <p className="font-mono font-semibold tabular-nums">
                       {backupPreview.deliveryCount}
                     </p>
                   </div>
                   <div>
-                    <p className="text-slate-500">Rango de fechas</p>
+                    <p className="text-[#556987]">Rango de fechas</p>
                     <p className="font-mono font-semibold tabular-nums">
                       {backupPreview.minDate && backupPreview.maxDate
                         ? `${backupPreview.minDate} al ${backupPreview.maxDate}`
@@ -529,23 +626,23 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 pt-2">
-                  <button
-                    type="button"
+                  <RBButton
+                    variant="primary"
+                    size="sm"
                     disabled={restoring}
                     onClick={() => handleConfirmRestore('merge')}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
                     Fusionar (conservar más recientes)
-                  </button>
-                  <button
-                    type="button"
+                  </RBButton>
+                  <RBButton
+                    variant="dangerOutline"
+                    size="sm"
                     disabled={restoring}
                     onClick={() => handleConfirmRestore('replace')}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 px-3.5 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100"
                   >
                     Reemplazar todos los datos actuales
-                  </button>
+                  </RBButton>
                 </div>
               </>
             )}
@@ -553,55 +650,47 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
         )}
 
         {/* Data Utilities */}
-        <div className="border-t border-slate-100 dark:border-slate-800 pt-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <Database className="h-4 w-4" />
-            <span>Base de datos local IndexedDB</span>
+        <div className="border-t border-[#EDF2FA] dark:border-slate-800 pt-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs text-[#556987] dark:text-slate-400">
+            <Database className="h-4 w-4 text-[#0D5BD9]" />
+            <span>Base de datos local IndexedDB · RB Control Musical</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleSeedSampleMonth}
-              className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-            >
+            <RBButton variant="secondary" size="sm" onClick={handleSeedSampleMonth}>
               Cargar entregas de demostración ({MONTH_NAMES_ES[todayMonth - 1]})
-            </button>
-            <button
-              type="button"
+            </RBButton>
+            <RBButton
+              variant="dangerOutline"
+              size="sm"
               onClick={() => setConfirmClearDeliveries(true)}
-              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 dark:border-rose-900 px-3 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50"
             >
               <Trash2 className="h-3.5 w-3.5" />
               Limpiar marcas de entrega
-            </button>
+            </RBButton>
           </div>
         </div>
-      </section>
+      </SurfaceCard>
 
       {confirmClearDeliveries && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xl">
-            <h3 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#05122E]/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-sm rounded-2xl border border-[#DCE4F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xl">
+            <h3 className="font-display text-base font-bold text-[#0B224B] dark:text-slate-100">
               Limpiar marcas de entrega
             </h3>
-            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+            <p className="mt-2 text-sm text-[#3F5475] dark:text-slate-300">
               Se eliminarán los {deliveries.length} registros de entregas. El catálogo de programas se mantendrá intacto.
             </p>
             <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
+              <RBButton
+                variant="secondary"
+                size="sm"
                 onClick={() => setConfirmClearDeliveries(false)}
-                className="rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-2 text-xs font-semibold"
               >
                 Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleClearAllDeliveries}
-                className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700"
-              >
+              </RBButton>
+              <RBButton variant="danger" size="sm" onClick={handleClearAllDeliveries}>
                 Confirmar limpieza
-              </button>
+              </RBButton>
             </div>
           </div>
         </div>

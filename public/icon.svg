@@ -1,18 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#1E1B4B" />
-      <stop offset="100%" stop-color="#4338CA" />
-    </linearGradient>
-    <linearGradient id="wave" x1="120" y1="120" x2="392" y2="392" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#A5B4FC" />
-      <stop offset="100%" stop-color="#34D399" />
+    <linearGradient id="rb_bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#082052" />
+      <stop offset="100%" stop-color="#0E3B8C" />
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#bg)" />
-  <circle cx="256" cy="256" r="150" stroke="url(#wave)" stroke-width="18" stroke-opacity="0.35" />
-  <circle cx="256" cy="256" r="106" stroke="url(#wave)" stroke-width="18" stroke-opacity="0.65" />
-  <rect x="200" y="198" width="20" height="116" rx="10" fill="#FFFFFF" />
-  <rect x="246" y="160" width="20" height="192" rx="10" fill="#34D399" />
-  <rect x="292" y="216" width="20" height="80" rx="10" fill="#FFFFFF" />
+  <rect width="512" height="512" rx="112" fill="url(#rb_bg)" />
+  <rect x="132" y="220" width="32" height="72" rx="16" fill="#FFFFFF" fill-opacity="0.9" />
+  <rect x="188" y="168" width="32" height="176" rx="16" fill="#FFFFFF" />
+  <rect x="244" y="118" width="32" height="276" rx="16" fill="#FFFFFF" />
+  <rect x="300" y="176" width="32" height="160" rx="16" fill="#FFFFFF" />
+  <rect x="356" y="224" width="32" height="64" rx="16" fill="#E14949" />
 </svg>

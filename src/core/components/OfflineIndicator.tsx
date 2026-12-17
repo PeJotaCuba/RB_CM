@@ -1,8 +1,17 @@
 import React from 'react';
 import { WifiOff } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { cn } from '../utils/cn';
 
-export const OfflineIndicator: React.FC = () => {
+interface OfflineIndicatorProps {
+  darkSurface?: boolean;
+  compact?: boolean;
+}
+
+export const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({
+  darkSurface = false,
+  compact = false,
+}) => {
   const isOnline = useOnlineStatus();
 
   if (isOnline) return null;
@@ -10,10 +19,16 @@ export const OfflineIndicator: React.FC = () => {
   return (
     <div
       role="status"
-      className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/60 dark:text-amber-300 whitespace-nowrap shrink-0"
+      title="Sin conexión · Trabajando con datos locales"
+      className={cn(
+        'inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0',
+        darkSurface
+          ? 'w-full border border-red-400/40 bg-red-500/20 text-red-100'
+          : 'border border-[#F2C6C6] bg-[#FDECEC] text-[#C62828] dark:border-red-900/70 dark:bg-red-950/50 dark:text-red-300'
+      )}
     >
-      <WifiOff className="h-3.5 w-3.5" />
-      <span>Sin conexión · Datos locales</span>
+      <WifiOff className="h-3.5 w-3.5 shrink-0" />
+      {!compact && <span>Sin conexión · Local</span>}
     </div>
   );
 };

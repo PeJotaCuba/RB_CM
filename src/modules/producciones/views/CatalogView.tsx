@@ -12,6 +12,12 @@ import {
   X,
 } from 'lucide-react';
 import { useToast } from '../../../core/components/ToastProvider';
+import {
+  fieldClassName,
+  PageHeader,
+  RBButton,
+  SurfaceCard,
+} from '../../../core/components/ui';
 import { db, logAudit } from '../../../core/db/database';
 import { restoreDefaultCatalog } from '../../../core/db/seed';
 import type { FrequencyType, Program } from '../../../core/types';
@@ -42,7 +48,6 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
   const [editingProgram, setEditingProgram] = useState<Program | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Program | null>(null);
 
-  // Form state
   const [name, setName] = useState('');
   const [frequencyType, setFrequencyType] = useState<FrequencyType>('L-V');
   const [daysOfWeek, setDaysOfWeek] = useState<number[]>([1, 2, 3, 4, 5]);
@@ -245,76 +250,74 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
     }
   };
 
+  const activeCount = programs.filter((p) => p.active).length;
+
   return (
     <div className="space-y-4">
-      {/* Toolbar */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2 flex-1">
-          <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar por nombre o responsable..."
-              className="h-10 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-9 pr-3 text-xs text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none"
-            />
-          </div>
+      <PageHeader
+        title="Catálogo de programas"
+        subtitle={`${activeCount} activos de ${programs.length} programas registrados en Radio Bayamo`}
+        actions={
+          <>
+            <RBButton variant="secondary" size="md" onClick={handleRestoreDefaults}>
+              <RotateCcw className="h-3.5 w-3.5 text-[#0D5BD9]" />
+              Completar catálogo base
+            </RBButton>
+            <RBButton variant="primary" size="md" onClick={openCreateModal}>
+              <Plus className="h-4 w-4" />
+              Nuevo programa
+            </RBButton>
+          </>
+        }
+      />
 
-          <select
-            aria-label="Estado de programas"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as 'active' | 'archived' | 'all')}
-            className="h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs font-medium"
-          >
-            <option value="active">Activos</option>
-            <option value="archived">Archivados</option>
-            <option value="all">Todos</option>
-          </select>
-
-          <select
-            aria-label="Filtrar frecuencia"
-            value={freqFilter}
-            onChange={(e) => setFreqFilter(e.target.value)}
-            className="h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs font-medium"
-          >
-            <option value="ALL">Todas las frecuencias</option>
-            <option value="L-V">L-V</option>
-            <option value="L-S">L-S</option>
-            <option value="S">Sábados (S)</option>
-            <option value="D">Domingos (D)</option>
-            <option value="CUSTOM">Personalizado</option>
-            <option value="ESP">Especial (*)</option>
-          </select>
+      {/* Search & Filter Toolbar */}
+      <SurfaceCard className="p-4 flex flex-wrap items-center gap-2.5">
+        <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
+          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#7E90AC]" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Buscar por nombre o responsable..."
+            className={cn(fieldClassName, 'h-10 w-full pl-9 pr-3 text-xs')}
+          />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleRestoreDefaults}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Completar catálogo base
-          </button>
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors whitespace-nowrap"
-          >
-            <Plus className="h-4 w-4" />
-            Nuevo programa
-          </button>
-        </div>
-      </section>
+        <select
+          aria-label="Estado de programas"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as 'active' | 'archived' | 'all')}
+          className={cn(fieldClassName, 'h-10 text-xs font-semibold')}
+        >
+          <option value="active">Activos</option>
+          <option value="archived">Archivados</option>
+          <option value="all">Todos</option>
+        </select>
 
-      {/* Catalog Table / Mobile Cards */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+        <select
+          aria-label="Filtrar frecuencia"
+          value={freqFilter}
+          onChange={(e) => setFreqFilter(e.target.value)}
+          className={cn(fieldClassName, 'h-10 text-xs font-semibold')}
+        >
+          <option value="ALL">Todas las frecuencias</option>
+          <option value="L-V">L-V</option>
+          <option value="L-S">L-S</option>
+          <option value="S">Sábados (S)</option>
+          <option value="D">Domingos (D)</option>
+          <option value="CUSTOM">Personalizado</option>
+          <option value="ESP">Especial (*)</option>
+        </select>
+      </SurfaceCard>
+
+      {/* Catalog Table */}
+      <SurfaceCard className="overflow-hidden">
         <div className="overflow-x-auto custom-scrollbar">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 text-xs font-semibold text-slate-600 dark:text-slate-400">
-                <th className="py-3 px-4 w-16">Orden</th>
+              <tr className="border-b border-[#DCE4F0] dark:border-slate-800 bg-[#F4F7FC] dark:bg-slate-950/60 text-xs font-semibold text-[#465B7C] dark:text-slate-400">
+                <th className="py-3 px-4 w-20">Orden</th>
                 <th className="py-3 px-4">Programa</th>
                 <th className="py-3 px-3">Frecuencia</th>
                 <th className="py-3 px-3 hidden sm:table-cell">Horario / Responsable</th>
@@ -322,12 +325,12 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                 <th className="py-3 px-4 text-right">Acciones</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+            <tbody className="divide-y divide-[#EDF2FA] dark:divide-slate-800 text-sm">
               {filteredPrograms.map((prog, index) => (
                 <tr
                   key={prog.id}
                   className={cn(
-                    'hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors',
+                    'hover:bg-[#F8FAFD] dark:hover:bg-slate-800/40 transition-colors',
                     !prog.active ? 'opacity-65' : ''
                   )}
                 >
@@ -338,7 +341,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                         disabled={index === 0}
                         onClick={() => handleMove(prog, 'up')}
                         aria-label={`Subir ${prog.name}`}
-                        className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-25 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                        className="rounded-lg p-1.5 text-[#7E90AC] hover:bg-[#E9F1FE] hover:text-[#0D5BD9] disabled:opacity-25 dark:hover:bg-slate-800 dark:hover:text-blue-400"
                       >
                         <ArrowUp className="h-3.5 w-3.5" />
                       </button>
@@ -347,32 +350,32 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                         disabled={index === filteredPrograms.length - 1}
                         onClick={() => handleMove(prog, 'down')}
                         aria-label={`Bajar ${prog.name}`}
-                        className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-25 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                        className="rounded-lg p-1.5 text-[#7E90AC] hover:bg-[#E9F1FE] hover:text-[#0D5BD9] disabled:opacity-25 dark:hover:bg-slate-800 dark:hover:text-blue-400"
                       >
                         <ArrowDown className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   </td>
                   <td className="py-2.5 px-4">
-                    <p className="font-semibold text-slate-900 dark:text-slate-100">{prog.name}</p>
+                    <p className="font-semibold text-[#0F2347] dark:text-slate-100">{prog.name}</p>
                     {prog.notes && (
-                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-xs">
+                      <p className="text-xs text-[#556987] dark:text-slate-400 truncate max-w-xs">
                         {prog.notes}
                       </p>
                     )}
                   </td>
-                  <td className="py-2.5 px-3 font-mono text-xs font-medium text-slate-700 dark:text-slate-300">
+                  <td className="py-2.5 px-3 font-mono text-xs font-semibold text-[#0B2C6F] dark:text-blue-300">
                     {getFrequencyLabel(prog)}
                   </td>
-                  <td className="py-2.5 px-3 hidden sm:table-cell text-xs text-slate-600 dark:text-slate-400">
+                  <td className="py-2.5 px-3 hidden sm:table-cell text-xs text-[#556987] dark:text-slate-400">
                     {[prog.scheduleTime, prog.responsible].filter(Boolean).join(' · ') || '—'}
                   </td>
-                  <td className="py-2.5 px-3 text-xs font-medium">
+                  <td className="py-2.5 px-3 text-xs font-semibold">
                     <span
                       className={
                         prog.active
-                          ? 'text-emerald-700 dark:text-emerald-400'
-                          : 'text-slate-500 dark:text-slate-400'
+                          ? 'text-[#0D5BD9] dark:text-blue-400'
+                          : 'text-[#7E90AC] dark:text-slate-400'
                       }
                     >
                       {prog.active ? 'Activo' : 'Archivado'}
@@ -384,7 +387,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                         type="button"
                         onClick={() => openEditModal(prog)}
                         title="Editar programa"
-                        className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-indigo-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-indigo-400"
+                        className="flex h-9 w-9 items-center justify-center rounded-lg text-[#556987] hover:bg-[#E9F1FE] hover:text-[#0D5BD9] dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-400"
                       >
                         <Edit3 className="h-4 w-4" />
                       </button>
@@ -392,7 +395,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                         type="button"
                         onClick={() => handleToggleActive(prog)}
                         title={prog.active ? 'Archivar programa' : 'Reactivar programa'}
-                        className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-amber-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-amber-400"
+                        className="flex h-9 w-9 items-center justify-center rounded-lg text-[#556987] hover:bg-[#E9F1FE] hover:text-[#0B2C6F] dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-300"
                       >
                         {prog.active ? (
                           <Archive className="h-4 w-4" />
@@ -404,7 +407,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                         type="button"
                         onClick={() => setDeleteTarget(prog)}
                         title="Eliminar definitivamente"
-                        className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
+                        className="flex h-9 w-9 items-center justify-center rounded-lg text-[#7E90AC] hover:bg-[#FDECEC] hover:text-[#C62828] dark:hover:bg-red-950/50 dark:hover:text-red-400"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -414,7 +417,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
               ))}
               {filteredPrograms.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">
+                  <td colSpan={6} className="py-10 text-center text-sm text-[#556987] dark:text-slate-400">
                     No hay programas en esta vista. Crea uno nuevo o ajusta los filtros.
                   </td>
                 </tr>
@@ -422,20 +425,20 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
             </tbody>
           </table>
         </div>
-      </section>
+      </SurfaceCard>
 
       {/* Create / Edit Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 p-0 sm:p-4 backdrop-blur-xs">
-          <div className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-2xl">
-            <div className="flex items-center justify-between gap-3">
-              <h3 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#05122E]/60 p-0 sm:p-4 backdrop-blur-xs">
+          <div className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#DCE4F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-2xl">
+            <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#E9EFF8] dark:border-slate-800">
+              <h3 className="font-display text-base font-bold text-[#0B224B] dark:text-slate-100">
                 {editingProgram ? 'Editar programa' : 'Nuevo programa'}
               </h3>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-[#7E90AC] hover:bg-[#F4F7FC] dark:hover:bg-slate-800"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -443,7 +446,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
 
             <form onSubmit={handleSaveProgram} className="mt-4 space-y-4">
               {formError && (
-                <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-300">
+                <p className="rounded-xl border border-[#F2C6C6] bg-[#FDECEC] px-3 py-2 text-xs font-semibold text-[#C62828] dark:border-red-900 dark:bg-red-950/50 dark:text-red-300">
                   {formError}
                 </p>
               )}
@@ -451,7 +454,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
               <div>
                 <label
                   htmlFor="prog-name"
-                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                  className="block text-xs font-semibold text-[#0F2347] dark:text-slate-300"
                 >
                   Nombre del programa *
                 </label>
@@ -461,12 +464,12 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder='Ej. Onda Juvenil o "09:00 PM"'
-                  className="mt-1.5 h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none"
+                  className={cn(fieldClassName, 'mt-1.5 w-full')}
                 />
               </div>
 
               <div>
-                <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                <span className="block text-xs font-semibold text-[#0F2347] dark:text-slate-300 mb-2">
                   Frecuencia de emisión
                 </span>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -480,12 +483,12 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                         className={cn(
                           'rounded-xl border px-2.5 py-2 text-left transition-colors',
                           selected
-                            ? 'border-indigo-600 bg-indigo-50 text-indigo-700 dark:border-indigo-500 dark:bg-indigo-950/60 dark:text-indigo-300'
-                            : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                            ? 'border-[#0D5BD9] bg-[#E9F1FE] text-[#0B2C6F] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-200'
+                            : 'border-[#DCE4F0] dark:border-slate-800 hover:bg-[#F8FAFD] dark:hover:bg-slate-800/60'
                         )}
                       >
                         <p className="font-mono text-xs font-bold">{preset.label}</p>
-                        <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                        <p className="text-[10px] text-[#556987] dark:text-slate-400 truncate">
                           {preset.description}
                         </p>
                       </button>
@@ -496,7 +499,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
 
               {frequencyType === 'CUSTOM' && (
                 <div>
-                  <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                  <span className="block text-xs font-semibold text-[#0F2347] dark:text-slate-300 mb-2">
                     Selecciona los días específicos
                   </span>
                   <div className="grid grid-cols-7 gap-1.5">
@@ -511,8 +514,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                           className={cn(
                             'h-10 rounded-xl border text-xs font-bold transition-colors',
                             checked
-                              ? 'border-indigo-600 bg-indigo-600 text-white'
-                              : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                              ? 'border-[#0D5BD9] bg-[#0D5BD9] text-white'
+                              : 'border-[#CBD7EA] dark:border-slate-700 text-[#3F5475] dark:text-slate-300'
                           )}
                         >
                           {wd.short}
@@ -527,7 +530,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                 <div>
                   <label
                     htmlFor="prog-time"
-                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                    className="block text-xs font-semibold text-[#0F2347] dark:text-slate-300"
                   >
                     Horario de emisión (opcional)
                   </label>
@@ -537,13 +540,13 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                     value={scheduleTime}
                     onChange={(e) => setScheduleTime(e.target.value)}
                     placeholder="Ej. 14:00 - 15:00"
-                    className="mt-1.5 h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm"
+                    className={cn(fieldClassName, 'mt-1.5 w-full')}
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="prog-resp"
-                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                    className="block text-xs font-semibold text-[#0F2347] dark:text-slate-300"
                   >
                     Musicalizador / Productor
                   </label>
@@ -553,7 +556,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                     value={responsible}
                     onChange={(e) => setResponsible(e.target.value)}
                     placeholder="Nombre del responsable"
-                    className="mt-1.5 h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm"
+                    className={cn(fieldClassName, 'mt-1.5 w-full')}
                   />
                 </div>
               </div>
@@ -561,7 +564,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
               <div>
                 <label
                   htmlFor="prog-notes"
-                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                  className="block text-xs font-semibold text-[#0F2347] dark:text-slate-300"
                 >
                   Observaciones (opcional)
                 </label>
@@ -571,34 +574,27 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Notas sobre el formato o entrega..."
-                  className="mt-1.5 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+                  className="mt-1.5 w-full rounded-xl border border-[#CBD7EA] dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-[#0F2347] dark:text-slate-100 focus:border-[#0D5BD9] focus:outline-none"
                 />
               </div>
 
-              <label className="flex items-center gap-2.5 text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
+              <label className="flex items-center gap-2.5 text-sm text-[#0F2347] dark:text-slate-300 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={active}
                   onChange={(e) => setActive(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  className="h-4 w-4 rounded border-[#CBD7EA] text-[#0D5BD9] focus:ring-[#0D5BD9]"
                 />
                 <span>Programa activo en la programación actual</span>
               </label>
 
               <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-                >
+                <RBButton type="button" variant="secondary" onClick={() => setModalOpen(false)}>
                   Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 transition-colors"
-                >
+                </RBButton>
+                <RBButton type="submit" variant="primary">
                   {editingProgram ? 'Guardar cambios' : 'Crear programa'}
-                </button>
+                </RBButton>
               </div>
             </form>
           </div>
@@ -607,32 +603,24 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
 
       {/* Delete Confirmation Dialog */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xl">
-            <h3 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#05122E]/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-sm rounded-2xl border border-[#DCE4F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xl">
+            <h3 className="font-display text-base font-bold text-[#0B224B] dark:text-slate-100">
               Eliminar programa
             </h3>
-            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+            <p className="mt-2 text-sm text-[#3F5475] dark:text-slate-300">
               ¿Eliminar definitivamente <strong>{deleteTarget.name}</strong> y todo su historial de entregas?
             </p>
-            <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1.5 text-xs text-[#556987] dark:text-slate-400">
               Si solo dejó de emitirse, te recomendamos usar &quot;Archivar&quot; para conservar las estadísticas pasadas.
             </p>
             <div className="mt-5 flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(null)}
-                className="rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-2 text-xs font-semibold"
-              >
+              <RBButton variant="secondary" size="sm" onClick={() => setDeleteTarget(null)}>
                 Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleDeleteProgram}
-                className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700"
-              >
+              </RBButton>
+              <RBButton variant="danger" size="sm" onClick={handleDeleteProgram}>
                 Eliminar definitivamente
-              </button>
+              </RBButton>
             </div>
           </div>
         </div>

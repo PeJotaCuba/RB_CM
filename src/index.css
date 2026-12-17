@@ -3,7 +3,26 @@
 
 @layer base {
   :root {
+    --rb-canvas: #F4F7FC;
+    --rb-surface: #FFFFFF;
+    --rb-border: #DCE4F0;
+    --rb-navy: #0B2C6F;
+    --rb-navy-deep: #082052;
+    --rb-blue: #0D5BD9;
+    --rb-blue-soft: #E9F1FE;
+    --rb-red: #C62828;
+    --rb-red-soft: #FDECEC;
+    --rb-ink: #0F2347;
+    --rb-muted: #556987;
     font-family: "Public Sans", system-ui, -apple-system, sans-serif;
+  }
+
+  .dark {
+    --rb-canvas: #071124;
+    --rb-surface: #0D1B36;
+    --rb-border: #1E3259;
+    --rb-ink: #F1F5FB;
+    --rb-muted: #94A8C7;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -19,8 +38,8 @@
 .cell-hatched {
   background-image: repeating-linear-gradient(
     -45deg,
-    rgba(148, 163, 184, 0.14),
-    rgba(148, 163, 184, 0.14) 3px,
+    rgba(13, 91, 217, 0.06),
+    rgba(13, 91, 217, 0.06) 3px,
     transparent 3px,
     transparent 7px
   );
@@ -47,12 +66,12 @@
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.4);
+  background: rgba(15, 35, 71, 0.22);
   border-radius: 9999px;
 }
 
 .dark .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.45);
+  background: rgba(148, 168, 199, 0.35);
 }
 
 .pb-safe {

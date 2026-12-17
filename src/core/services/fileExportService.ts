@@ -19,7 +19,7 @@ interface PermissionDescriptorLike {
   mode?: 'read' | 'readwrite';
 }
 
-interface DirectoryHandleWithPermissions extends FileSystemDirectoryHandle {
+interface DirectoryHandleWithExtensions extends FileSystemDirectoryHandle {
   queryPermission?: (desc?: PermissionDescriptorLike) => Promise<PermissionState>;
   requestPermission?: (desc?: PermissionDescriptorLike) => Promise<PermissionState>;
 }
@@ -29,11 +29,20 @@ interface WindowWithFS extends Window {
   showSaveFilePicker?: (options?: SaveFilePickerOptions) => Promise<FileSystemFileHandle>;
 }
 
+export type DirectoryValidationState =
+  | 'valid'
+  | 'needs_permission'
+  | 'unconfigured'
+  | 'unsupported';
+
 export interface DirectoryStatus {
+  state: DirectoryValidationState;
   supportedDirectoryPicker: boolean;
   supportedSavePicker: boolean;
   hasConfiguredFolder: boolean;
   folderName: string | null;
+  pendingFolderName: string | null;
+  statusMessage?: string;
 }
 
 export type ExportMethod = 'directory' | 'picker' | 'download' | 'share';
@@ -48,6 +57,7 @@ export interface SmartExportResult {
 
 const DIR_HANDLE_KEY = 'directoryHandle';
 const DIR_NAME_KEY = 'configuredFolderName';
+const FALLBACK_ACK_KEY = 'rb_local_fallback_ack';
 
 export function supportsDirectoryPicker(): boolean {
   if (typeof window === 'undefined') return false;
@@ -59,37 +69,225 @@ export function supportsSaveFilePicker(): boolean {
   return typeof (window as WindowWithFS).showSaveFilePicker === 'function';
 }
 
+export function hasLocalFallbackAcknowledged(): boolean {
+  try {
+    return localStorage.getItem(FALLBACK_ACK_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setLocalFallbackAcknowledged(acknowledged: boolean): void {
+  try {
+    if (acknowledged) {
+      localStorage.setItem(FALLBACK_ACK_KEY, 'true');
+    } else {
+      localStorage.removeItem(FALLBACK_ACK_KEY);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+async function verifyDirectoryReachable(handle: FileSystemDirectoryHandle): Promise<boolean> {
+  try {
+    if (typeof handle.values === 'function') {
+      const iter = handle.values();
+      await iter.next();
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function verifyDirectoryWritable(
+  handle: FileSystemDirectoryHandle
+): Promise<{ writable: boolean; error?: string }> {
+  const testFileName = '.rbcontrol_permiso_escritura.tmp';
+  try {
+    const fileHandle = await handle.getFileHandle(testFileName, { create: true });
+    const writable = await fileHandle.createWritable();
+    await writable.write('ok');
+    await writable.close();
+    if (typeof handle.removeEntry === 'function') {
+      await handle.removeEntry(testFileName).catch(() => undefined);
+    }
+    return { writable: true };
+  } catch (err) {
+    const e = err as DOMException;
+    return {
+      writable: false,
+      error:
+        e?.name === 'NotAllowedError'
+          ? 'El navegador no concedió permiso de escritura en la carpeta.'
+          : 'No se pudo escribir en la carpeta seleccionada. Comprueba que no sea de solo lectura.',
+    };
+  }
+}
+
 export async function getDirectoryStatus(): Promise<DirectoryStatus> {
+  const supportedDirectory = supportsDirectoryPicker();
+  const supportedSave = supportsSaveFilePicker();
   const handle = await getSetting<FileSystemDirectoryHandle | null>(DIR_HANDLE_KEY, null);
-  const storedName = await getSetting<string | null>(DIR_NAME_KEY, null);
+
+  if (!supportedDirectory && !handle) {
+    return {
+      state: 'unsupported',
+      supportedDirectoryPicker: false,
+      supportedSavePicker: supportedSave,
+      hasConfiguredFolder: false,
+      folderName: null,
+      pendingFolderName: null,
+      statusMessage:
+        'Este navegador no permite vincular una carpeta fija del sistema. Puedes guardar o descargar los PDF y respaldos JSON localmente sin internet.',
+    };
+  }
+
+  if (!handle) {
+    return {
+      state: supportedDirectory ? 'unconfigured' : 'unsupported',
+      supportedDirectoryPicker: supportedDirectory,
+      supportedSavePicker: supportedSave,
+      hasConfiguredFolder: false,
+      folderName: null,
+      pendingFolderName: null,
+    };
+  }
+
+  const extHandle = handle as DirectoryHandleWithExtensions;
+  let permission: PermissionState = 'granted';
+  try {
+    if (typeof extHandle.queryPermission === 'function') {
+      permission = await extHandle.queryPermission({ mode: 'readwrite' });
+    }
+  } catch {
+    await clearDefaultDirectory();
+    return {
+      state: supportedDirectory ? 'unconfigured' : 'unsupported',
+      supportedDirectoryPicker: supportedDirectory,
+      supportedSavePicker: supportedSave,
+      hasConfiguredFolder: false,
+      folderName: null,
+      pendingFolderName: null,
+      statusMessage: 'La carpeta guardada anteriormente ya no está disponible.',
+    };
+  }
+
+  if (permission === 'granted') {
+    const reachable = await verifyDirectoryReachable(handle);
+    if (!reachable) {
+      await clearDefaultDirectory();
+      return {
+        state: supportedDirectory ? 'unconfigured' : 'unsupported',
+        supportedDirectoryPicker: supportedDirectory,
+        supportedSavePicker: supportedSave,
+        hasConfiguredFolder: false,
+        folderName: null,
+        pendingFolderName: null,
+        statusMessage: 'No se encontró la carpeta anterior en el dispositivo. Elige una nueva.',
+      };
+    }
+
+    return {
+      state: 'valid',
+      supportedDirectoryPicker: supportedDirectory,
+      supportedSavePicker: supportedSave,
+      hasConfiguredFolder: true,
+      folderName: handle.name,
+      pendingFolderName: null,
+    };
+  }
+
+  // Permission was lost ('prompt' or 'denied') — never mark as configured until recovered!
   return {
-    supportedDirectoryPicker: supportsDirectoryPicker(),
-    supportedSavePicker: supportsSaveFilePicker(),
-    hasConfiguredFolder: Boolean(handle),
-    folderName: handle?.name || storedName || null,
+    state: 'needs_permission',
+    supportedDirectoryPicker: supportedDirectory,
+    supportedSavePicker: supportedSave,
+    hasConfiguredFolder: false,
+    folderName: null,
+    pendingFolderName: handle.name,
+    statusMessage:
+      permission === 'denied'
+        ? `Se revocó el permiso de escritura para "${handle.name}". Recupera el permiso o elige otra carpeta.`
+        : `El navegador necesita confirmar el acceso a la carpeta "${handle.name}".`,
   };
+}
+
+export async function recoverDirectoryPermission(): Promise<{
+  success: boolean;
+  folderName?: string;
+  error?: string;
+}> {
+  const handle = await getSetting<FileSystemDirectoryHandle | null>(DIR_HANDLE_KEY, null);
+  if (!handle) {
+    return { success: false, error: 'No hay una carpeta previa registrada.' };
+  }
+
+  try {
+    const extHandle = handle as DirectoryHandleWithExtensions;
+    if (typeof extHandle.requestPermission === 'function') {
+      const perm = await extHandle.requestPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') {
+        return {
+          success: false,
+          error: 'No se concedió permiso de escritura para la carpeta.',
+        };
+      }
+    }
+
+    const writeCheck = await verifyDirectoryWritable(handle);
+    if (!writeCheck.writable) {
+      await clearDefaultDirectory();
+      return {
+        success: false,
+        error: writeCheck.error || 'La carpeta no permite escritura.',
+      };
+    }
+
+    setLocalFallbackAcknowledged(false);
+    await setSetting(DIR_NAME_KEY, handle.name);
+    return { success: true, folderName: handle.name };
+  } catch (err) {
+    const errorObj = err as DOMException;
+    if (errorObj?.name === 'NotFoundError') {
+      await clearDefaultDirectory();
+      return {
+        success: false,
+        error: 'La carpeta ya no existe en esa ubicación. Selecciona otra carpeta.',
+      };
+    }
+    return {
+      success: false,
+      error: errorObj?.message || 'No se pudo recuperar el permiso de la carpeta.',
+    };
+  }
 }
 
 export async function selectDefaultDirectory(): Promise<{
   success: boolean;
   folderName?: string;
+  blockedByBrowser?: boolean;
+  cancelled?: boolean;
   error?: string;
 }> {
   const win = window as WindowWithFS;
   if (!win.showDirectoryPicker) {
     return {
       success: false,
+      blockedByBrowser: true,
       error:
-        'Tu navegador no permite vincular una carpeta fija (disponible en Chrome, Edge y Opera en escritorio). Puedes usar "Guardar en..." o descarga directa.',
+        'Tu navegador no permite vincular una carpeta fija (disponible en Chrome, Edge y Opera en escritorio). Puedes guardar o descargar los PDF y JSON localmente sin internet.',
     };
   }
 
   try {
     const handle = await win.showDirectoryPicker({
-      id: 'radiocontrol_exports',
+      id: 'rbcontrol_exports',
       mode: 'readwrite',
     });
-    const permHandle = handle as DirectoryHandleWithPermissions;
+
+    const permHandle = handle as DirectoryHandleWithExtensions;
     if (permHandle.requestPermission) {
       const perm = await permHandle.requestPermission({ mode: 'readwrite' });
       if (perm !== 'granted') {
@@ -99,19 +297,31 @@ export async function selectDefaultDirectory(): Promise<{
         };
       }
     }
+
+    // Verify the chosen directory is genuinely writable before marking it configured
+    const writeCheck = await verifyDirectoryWritable(handle);
+    if (!writeCheck.writable) {
+      return {
+        success: false,
+        error: writeCheck.error || 'No se pudo escribir en la carpeta elegida.',
+      };
+    }
+
     await setSetting(DIR_HANDLE_KEY, handle);
     await setSetting(DIR_NAME_KEY, handle.name);
+    setLocalFallbackAcknowledged(false);
     return { success: true, folderName: handle.name };
   } catch (err) {
     const errorObj = err as DOMException;
     if (errorObj?.name === 'AbortError') {
-      return { success: false, error: 'Selección cancelada por el usuario.' };
+      return { success: false, cancelled: true, error: 'Selección cancelada.' };
     }
-    if (errorObj?.name === 'SecurityError') {
+    if (errorObj?.name === 'SecurityError' || errorObj?.name === 'NotAllowedError') {
       return {
         success: false,
+        blockedByBrowser: true,
         error:
-          'El entorno actual restringe el acceso directo a carpetas desde esta vista. Se usará descarga estándar automáticamente.',
+          'Este navegador o entorno restringe el acceso directo a carpetas. Puedes guardar o descargar los PDF y respaldos JSON localmente sin internet.',
       };
     }
     return {
@@ -129,7 +339,7 @@ export async function clearDefaultDirectory(): Promise<void> {
 async function verifyDirectoryWritePermission(
   handle: FileSystemDirectoryHandle
 ): Promise<boolean> {
-  const permHandle = handle as DirectoryHandleWithPermissions;
+  const permHandle = handle as DirectoryHandleWithExtensions;
   if (!permHandle.queryPermission) return true;
   const current = await permHandle.queryPermission({ mode: 'readwrite' });
   if (current === 'granted') return true;
@@ -284,31 +494,29 @@ export async function smartExportFile(options: {
         message: 'Guardado cancelado.',
       };
     }
-    // Fallback transparentemente si el picker falla por seguridad o falta de soporte
     downloadStandardFallback(filename, blob);
     return {
       success: true,
       method: 'download',
       locationLabel: 'Descarga del navegador',
-      message: `Descargado como "${filename}" (el navegador no permitió abrir el selector nativo).`,
+      message: `Descargado localmente como "${filename}" (el navegador no permitió abrir el selector nativo).`,
     };
   }
 
   if (mode === 'auto') {
-    const dirStatus = await getDirectoryStatus();
-    if (dirStatus.hasConfiguredFolder) {
+    const handle = await getSetting<FileSystemDirectoryHandle | null>(DIR_HANDLE_KEY, null);
+    if (handle) {
       const saved = await saveToDefaultDirectory(filename, blob);
       if (saved.success) {
         return {
           success: true,
           method: 'directory',
-          locationLabel: saved.folderName || dirStatus.folderName || 'Carpeta configurada',
-          message: `Archivo "${filename}" guardado en la carpeta "${saved.folderName || dirStatus.folderName}".`,
+          locationLabel: saved.folderName || handle.name || 'Carpeta configurada',
+          message: `Archivo "${filename}" guardado en la carpeta "${saved.folderName || handle.name}".`,
         };
       }
     }
 
-    // If no default folder is set, try Save File Picker on desktop if supported
     if (supportsSaveFilePicker()) {
       const picked = await saveWithFilePicker(filename, blob, mimeType, description, extensions);
       if (picked.success) {
@@ -336,6 +544,6 @@ export async function smartExportFile(options: {
     success: true,
     method: 'download',
     locationLabel: 'Descargas del navegador',
-    message: `Archivo "${filename}" descargado en tu dispositivo.`,
+    message: `Archivo "${filename}" guardado localmente en tu dispositivo.`,
   };
 }

@@ -10,6 +10,12 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useToast } from '../../../core/components/ToastProvider';
+import {
+  PageHeader,
+  RBButton,
+  SegmentedControl,
+  SurfaceCard,
+} from '../../../core/components/ui';
 import type { DeliveryRecord, DeliveryStatus, Program } from '../../../core/types';
 import { cn } from '../../../core/utils/cn';
 import { CellDetailModal } from '../components/CellDetailModal';
@@ -138,57 +144,58 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
 
   return (
     <div className="space-y-4">
+      <PageHeader
+        title="Agenda del día y semana"
+        subtitle={`Semana del ${formatHumanDateEs(weekRange.start, false)} al ${formatHumanDateEs(
+          weekRange.end
+        )}`}
+        actions={
+          agendaMode === 'day' && scheduledForSelectedDay.length > 0 ? (
+            <RBButton
+              variant="primary"
+              size="md"
+              onClick={() => handleMarkAllDay(selectedDate)}
+            >
+              <CalendarCheck className="h-4 w-4" />
+              Marcar todo el día
+            </RBButton>
+          ) : undefined
+        }
+      />
+
       {/* Top Controls: Mode + Week Strip */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4">
+      <SurfaceCard className="p-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
-            <button
-              type="button"
-              onClick={() => setAgendaMode('day')}
-              className={cn(
-                'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors',
-                agendaMode === 'day'
-                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
-                  : 'text-slate-600 dark:text-slate-400'
-              )}
-            >
-              Vista del Día
-            </button>
-            <button
-              type="button"
-              onClick={() => setAgendaMode('week')}
-              className={cn(
-                'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors',
-                agendaMode === 'week'
-                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
-                  : 'text-slate-600 dark:text-slate-400'
-              )}
-            >
-              Resumen Semanal
-            </button>
-          </div>
+          <SegmentedControl
+            value={agendaMode}
+            onChange={setAgendaMode}
+            options={[
+              { id: 'day', label: 'Vista del Día' },
+              { id: 'week', label: 'Resumen Semanal' },
+            ]}
+          />
 
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setSelectedDate((d) => addDaysToDateKey(d, -7))}
               aria-label="Semana anterior"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#CBD7EA] bg-white text-[#0F2347] hover:bg-[#F4F7FC] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <button
-              type="button"
+            <RBButton
+              variant="secondary"
+              size="md"
               onClick={() => setSelectedDate(todayKey)}
-              className="h-10 rounded-xl border border-slate-200 dark:border-slate-700 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               Hoy
-            </button>
+            </RBButton>
             <button
               type="button"
               onClick={() => setSelectedDate((d) => addDaysToDateKey(d, 7))}
               aria-label="Semana siguiente"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#CBD7EA] bg-white text-[#0F2347] hover:bg-[#F4F7FC] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -214,10 +221,10 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
                 className={cn(
                   'flex flex-col items-center justify-center rounded-xl min-h-[54px] py-2 transition-colors',
                   isSelected
-                    ? 'bg-indigo-600 text-white'
+                    ? 'bg-[#0D5BD9] text-white shadow-xs'
                     : isToday
-                    ? 'bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+                    ? 'bg-[#E9F1FE] text-[#0B2C6F] border border-[#BFD6FB] dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800'
+                    : 'bg-[#F4F7FC] text-[#3F5475] hover:bg-[#E9F1FE] dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
                 )}
               >
                 <span className="text-[11px] font-medium opacity-80">{dow}</span>
@@ -228,32 +235,46 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
             );
           })}
         </div>
-      </section>
+      </SurfaceCard>
 
       {agendaMode === 'day' ? (
         <div className="space-y-4">
           {/* Day Summary Header */}
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <SurfaceCard className="p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
+              <h2 className="font-display text-base font-bold text-[#0B224B] dark:text-slate-100">
                 {formatFullDateEs(selectedDate)}
               </h2>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                {dayCounts.delivered} entregadas de {dayCounts.scheduled} programadas ·{' '}
-                {dayCounts.pending} pendientes
+              <p className="mt-0.5 text-xs text-[#556987] dark:text-slate-400 tabular-nums">
+                <span className="font-semibold text-[#0D5BD9] dark:text-blue-400">
+                  {dayCounts.delivered} entregadas
+                </span>{' '}
+                de {dayCounts.scheduled} programadas ·{' '}
+                <span
+                  className={cn(
+                    'font-semibold',
+                    dayCounts.pending > 0
+                      ? 'text-[#C62828] dark:text-red-400'
+                      : 'text-[#556987] dark:text-slate-400'
+                  )}
+                >
+                  {dayCounts.pending} pendientes
+                </span>
               </p>
             </div>
-            {scheduledForSelectedDay.length > 0 && (
-              <button
-                type="button"
-                onClick={() => handleMarkAllDay(selectedDate)}
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors whitespace-nowrap"
-              >
-                <CalendarCheck className="h-4 w-4" />
-                Marcar todo el día
-              </button>
-            )}
-          </div>
+            <div className="w-full sm:w-44 h-2 overflow-hidden rounded-full bg-[#E5ECF6] dark:bg-slate-800">
+              <div
+                className="h-full rounded-full bg-[#0D5BD9] transition-[width] duration-300"
+                style={{
+                  width: `${
+                    dayCounts.scheduled > 0
+                      ? Math.round((dayCounts.delivered / dayCounts.scheduled) * 100)
+                      : 100
+                  }%`,
+                }}
+              />
+            </div>
+          </SurfaceCard>
 
           {/* Scheduled Programs List */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -267,10 +288,10 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
                   className={cn(
                     'flex items-center justify-between gap-2 rounded-2xl border p-3 transition-colors',
                     status === 'delivered'
-                      ? 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-900/60 dark:bg-emerald-950/30'
+                      ? 'border-[#BFD6FB] bg-[#EEF4FF] dark:border-blue-900/60 dark:bg-blue-950/30'
                       : status === 'no_emission'
-                      ? 'border-slate-200 bg-slate-100/80 dark:border-slate-800 dark:bg-slate-800/50'
-                      : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
+                      ? 'border-[#DCE4F0] bg-[#EEF2F7] dark:border-slate-800 dark:bg-slate-800/50'
+                      : 'border-[#DCE4F0] bg-white dark:border-slate-800 dark:bg-slate-900'
                   )}
                 >
                   <button
@@ -282,10 +303,10 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
                       className={cn(
                         'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-colors',
                         status === 'delivered'
-                          ? 'border-emerald-600 bg-emerald-600 text-white'
+                          ? 'border-[#0D5BD9] bg-[#0D5BD9] text-white'
                           : status === 'no_emission'
-                          ? 'border-slate-400 bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
-                          : 'border-slate-300 bg-white text-slate-300 dark:border-slate-700 dark:bg-slate-950'
+                          ? 'border-[#94A8C7] bg-[#E2E8F0] text-[#465B7C] dark:bg-slate-700 dark:text-slate-200'
+                          : 'border-[#F2C6C6] bg-[#FDECEC] text-[#C62828] dark:border-red-900/70 dark:bg-red-950/40 dark:text-red-400'
                       )}
                     >
                       {status === 'delivered' ? (
@@ -293,14 +314,14 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
                       ) : status === 'no_emission' ? (
                         <Ban className="h-4 w-4" />
                       ) : (
-                        <Clock3 className="h-4 w-4 text-amber-500" />
+                        <Clock3 className="h-4 w-4" />
                       )}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                      <p className="text-sm font-semibold text-[#0F2347] dark:text-slate-100 truncate">
                         {program.name}
                       </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      <p className="text-xs text-[#556987] dark:text-slate-400 truncate">
                         {getFrequencyLabel(program)}
                         {program.scheduleTime ? ` · ${program.scheduleTime}` : ''}
                         {program.responsible ? ` · ${program.responsible}` : ''}
@@ -320,7 +341,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
                       })
                     }
                     aria-label={`Notas y estado de ${program.name}`}
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#556987] hover:bg-[#E9F1FE] hover:text-[#0D5BD9] dark:text-slate-400 dark:hover:bg-slate-800"
                   >
                     <MessageSquare className="h-4 w-4" />
                   </button>
@@ -331,14 +352,14 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
 
           {/* Special / Eventual Programs Section */}
           {specialPrograms.length > 0 && (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+            <SurfaceCard className="p-4 space-y-3">
               <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-                <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
+                <Sparkles className="h-4 w-4 text-[#0D5BD9] dark:text-blue-400" />
+                <h3 className="font-display text-sm font-bold text-[#0B224B] dark:text-slate-100">
                   Programas especiales / eventuales (*)
                 </h3>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[#556987] dark:text-slate-400">
                 Se cuentan únicamente en las fechas en que salen al aire. Toca para registrar si tuvo emisión hoy.
               </p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -353,8 +374,8 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
                       className={cn(
                         'flex items-center justify-between gap-2 rounded-xl border p-3',
                         hasRecord && status === 'delivered'
-                          ? 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-900/60 dark:bg-emerald-950/30'
-                          : 'border-dashed border-slate-300 dark:border-slate-700'
+                          ? 'border-[#BFD6FB] bg-[#EEF4FF] dark:border-blue-900/60 dark:bg-blue-950/30'
+                          : 'border-dashed border-[#BFD6FB] dark:border-slate-700'
                       )}
                     >
                       <button
@@ -366,8 +387,8 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
                           className={cn(
                             'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border',
                             hasRecord && status === 'delivered'
-                              ? 'border-emerald-600 bg-emerald-600 text-white'
-                              : 'border-indigo-200 bg-indigo-50 text-indigo-600 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300'
+                              ? 'border-[#0D5BD9] bg-[#0D5BD9] text-white'
+                              : 'border-[#BFD6FB] bg-[#E9F1FE] text-[#0D5BD9] dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300'
                           )}
                         >
                           {hasRecord && status === 'delivered' ? (
@@ -377,10 +398,10 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
                           )}
                         </span>
                         <div className="min-w-0">
-                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          <p className="text-sm font-semibold text-[#0F2347] dark:text-slate-100 truncate">
                             {program.name}
                           </p>
-                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                          <p className="text-xs text-[#556987] dark:text-slate-400">
                             {hasRecord && status === 'delivered'
                               ? 'Registrado como entregado en esta fecha'
                               : 'Tocar si tiene transmisión en esta fecha'}
@@ -398,7 +419,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
                           })
                         }
                         aria-label={`Opciones de ${program.name}`}
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#556987] hover:bg-[#E9F1FE] hover:text-[#0D5BD9] dark:text-slate-400 dark:hover:bg-slate-800"
                       >
                         <MessageSquare className="h-4 w-4" />
                       </button>
@@ -406,7 +427,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
                   );
                 })}
               </div>
-            </div>
+            </SurfaceCard>
           )}
         </div>
       ) : (
@@ -429,44 +450,42 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
             const isToday = dt === todayKey;
 
             return (
-              <div
+              <SurfaceCard
                 key={dt}
                 className={cn(
-                  'rounded-2xl border p-4 flex flex-col justify-between bg-white dark:bg-slate-900',
-                  isToday
-                    ? 'border-indigo-400 dark:border-indigo-600'
-                    : 'border-slate-200 dark:border-slate-800'
+                  'p-4 flex flex-col justify-between',
+                  isToday ? 'border-[#0D5BD9] dark:border-blue-500' : ''
                 )}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <p className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
+                    <p className="font-display text-sm font-bold text-[#0B224B] dark:text-slate-100">
                       {dowName}
                     </p>
-                    <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                    <span className="font-mono text-xs text-[#556987] dark:text-slate-400">
                       {formatHumanDateEs(dt, false)}
                     </span>
                   </div>
                   <div className="mt-3 flex items-baseline justify-between">
-                    <span className="font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                    <span className="font-mono text-xl font-bold tabular-nums text-[#0B224B] dark:text-slate-100">
                       {deliv}/{sched}
                     </span>
                     <span
                       className={cn(
-                        'font-mono text-xs font-semibold tabular-nums',
+                        'font-mono text-xs font-bold tabular-nums',
                         pct === 100
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-amber-600 dark:text-amber-400'
+                          ? 'text-[#0D5BD9] dark:text-blue-400'
+                          : 'text-[#C62828] dark:text-red-400'
                       )}
                     >
                       {pct}%
                     </span>
                   </div>
-                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#E5ECF6] dark:bg-slate-800">
                     <div
                       className={cn(
                         'h-full rounded-full',
-                        pct === 100 ? 'bg-emerald-500' : 'bg-indigo-500'
+                        pct === 100 ? 'bg-[#0D5BD9]' : 'bg-[#D64545]'
                       )}
                       style={{ width: `${pct}%` }}
                     />
@@ -474,27 +493,28 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
                 </div>
 
                 <div className="mt-4 flex items-center gap-2">
-                  <button
-                    type="button"
+                  <RBButton
+                    variant="secondary"
+                    size="sm"
+                    className="flex-1"
                     onClick={() => {
                       setSelectedDate(dt);
                       setAgendaMode('day');
                     }}
-                    className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
                   >
                     Abrir día
-                  </button>
+                  </RBButton>
                   {sched > deliv && (
-                    <button
-                      type="button"
+                    <RBButton
+                      variant="primary"
+                      size="sm"
                       onClick={() => handleMarkAllDay(dt)}
-                      className="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
                     >
                       Completar
-                    </button>
+                    </RBButton>
                   )}
                 </div>
-              </div>
+              </SurfaceCard>
             );
           })}
         </div>

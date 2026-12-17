@@ -6,11 +6,13 @@ import { cn } from '../utils/cn';
 interface PWAInstallButtonProps {
   compact?: boolean;
   showStatusWhenUnavailable?: boolean;
+  onDarkSidebar?: boolean;
 }
 
 export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   compact = false,
   showStatusWhenUnavailable = false,
+  onDarkSidebar = false,
 }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
@@ -18,7 +20,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   if (isInstalled) {
     if (!showStatusWhenUnavailable) return null;
     return (
-      <div className="inline-flex items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+      <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#0D5BD9] dark:text-blue-400">
         <Check className="h-4 w-4" />
         <span>Aplicación instalada en este dispositivo</span>
       </div>
@@ -30,9 +32,12 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       <button
         type="button"
         onClick={install}
-        title="Instalar RadioControl como aplicación"
+        title="Instalar RB Control Musical como aplicación"
         className={cn(
-          'inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 text-white font-medium hover:bg-indigo-700 transition-colors whitespace-nowrap shrink-0',
+          'inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-colors whitespace-nowrap shrink-0',
+          onDarkSidebar
+            ? 'bg-white text-[#0B2C6F] hover:bg-blue-50'
+            : 'bg-[#0D5BD9] text-white hover:bg-[#0B4EC0]',
           compact ? 'h-10 w-10 p-0' : 'px-3.5 py-2 text-xs w-full'
         )}
       >
@@ -50,7 +55,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           onClick={() => setShowIOSGuide(true)}
           title="Cómo instalar en iPhone o iPad"
           className={cn(
-            'inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0',
+            'inline-flex items-center justify-center gap-2 rounded-xl border font-semibold transition-colors whitespace-nowrap shrink-0',
+            onDarkSidebar
+              ? 'border-white/20 bg-white/10 text-white hover:bg-white/20'
+              : 'border-[#CBD7EA] text-[#0F2347] hover:bg-[#F4F7FC] dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800',
             compact ? 'h-10 w-10 p-0' : 'px-3.5 py-2 text-xs w-full'
           )}
         >
@@ -59,11 +67,11 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         </button>
 
         {showIOSGuide && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-            <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#05122E]/65 p-4 backdrop-blur-xs text-[#0F2347]">
+            <div className="w-full max-w-sm rounded-2xl border border-[#DCE4F0] bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
               <div className="flex items-start justify-between gap-3">
-                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                  Instalar en iPhone / iPad
+                <h3 className="font-display text-base font-bold text-[#0B224B] dark:text-slate-100">
+                  Instalar RB Control Musical en iOS
                 </h3>
                 <button
                   type="button"
@@ -73,7 +81,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                   <X className="h-4 w-4" />
                 </button>
               </div>
-              <ol className="mt-3 space-y-2 text-sm text-slate-600 dark:text-slate-300">
+              <ol className="mt-3 space-y-2 text-sm text-[#465B7C] dark:text-slate-300">
                 <li>1. Toca el botón <strong>Compartir</strong> en la barra de Safari.</li>
                 <li>2. Desliza hacia abajo y selecciona <strong>Agregar a inicio</strong>.</li>
                 <li>3. Confirma con <strong>Agregar</strong> para usarla sin conexión.</li>
@@ -81,7 +89,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="mt-5 w-full rounded-lg bg-slate-900 py-2.5 text-sm font-medium text-white hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-700 transition-colors"
+                className="mt-5 w-full rounded-xl bg-[#0D5BD9] py-2.5 text-sm font-semibold text-white hover:bg-[#0B4EC0] transition-colors"
               >
                 Entendido
               </button>
@@ -94,7 +102,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
   if (showStatusWhenUnavailable) {
     return (
-      <p className="text-xs text-slate-500 dark:text-slate-400">
+      <p className="text-xs text-[#556987] dark:text-slate-400">
         Usa el menú de tu navegador (Chrome / Edge: icono de instalar en la barra de direcciones) para instalarla en escritorio o móvil.
       </p>
     );

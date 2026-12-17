@@ -13,6 +13,13 @@ import {
   Search,
 } from 'lucide-react';
 import { useToast } from '../../../core/components/ToastProvider';
+import {
+  fieldClassName,
+  PageHeader,
+  RBButton,
+  SegmentedControl,
+  SurfaceCard,
+} from '../../../core/components/ui';
 import { smartExportFile } from '../../../core/services/fileExportService';
 import type { DeliveryRecord, DeliveryStatus, Program } from '../../../core/types';
 import { cn } from '../../../core/utils/cn';
@@ -59,7 +66,6 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
   const [month, setMonth] = useState<number>(todayMonth);
   const [selectedMobileDay, setSelectedMobileDay] = useState<string>(todayKey);
 
-  // Default to cards on narrow mobile viewports, matrix on tablet/desktop
   const [mobileDisplayMode, setMobileDisplayMode] = useState<'cards' | 'matrix'>(() =>
     typeof window !== 'undefined' && window.innerWidth < 768 ? 'cards' : 'matrix'
   );
@@ -88,7 +94,6 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
     [monthStart, monthEnd]
   );
 
-  // Keep selectedMobileDay synced inside viewed month
   const activeMobileDate = useMemo(() => {
     if (selectedMobileDay >= monthStart && selectedMobileDay <= monthEnd) {
       return selectedMobileDay;
@@ -178,7 +183,6 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
     const existing = deliveryMap.get(`${program.id}_${date}`);
     if (!canInteractOnDate(program, date, existing)) return;
 
-    // If cell is currently no_emission, open detail modal instead of silently overwriting
     if (existing?.status === 'no_emission') {
       setDetailTarget({
         program,
@@ -286,16 +290,38 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
 
   return (
     <div className="space-y-4">
+      <PageHeader
+        title="Control mensual de entregas"
+        subtitle={`${MONTH_NAMES_ES[month - 1]} ${year} · Matriz de 1 a ${daysInMonth} días`}
+        actions={
+          <>
+            {todayKey >= monthStart && todayKey <= monthEnd && (
+              <RBButton
+                variant="primary"
+                size="md"
+                onClick={() => setConfirmDayAction(todayKey)}
+              >
+                <CalendarCheck className="h-4 w-4" />
+                Completar hoy ({parseDateKey(todayKey).day})
+              </RBButton>
+            )}
+            <RBButton variant="secondary" size="md" onClick={handleExportCsv}>
+              <Download className="h-4 w-4 text-[#0D5BD9]" />
+              Exportar CSV
+            </RBButton>
+          </>
+        }
+      />
+
       {/* Toolbar */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+      <SurfaceCard className="p-4 space-y-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          {/* Month & Year Navigation */}
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => shiftMonth(-1)}
               aria-label="Mes anterior"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#CBD7EA] bg-white text-[#0F2347] hover:bg-[#F4F7FC] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
@@ -303,7 +329,7 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
               aria-label="Seleccionar mes"
               value={month}
               onChange={(e) => setMonth(Number(e.target.value))}
-              className="h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm font-semibold text-slate-900 dark:text-slate-100"
+              className={cn(fieldClassName, 'h-10 font-semibold')}
             >
               {MONTH_NAMES_ES.map((mName, idx) => (
                 <option key={mName} value={idx + 1}>
@@ -315,7 +341,7 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
               aria-label="Seleccionar año"
               value={year}
               onChange={(e) => setYear(Number(e.target.value))}
-              className="h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100"
+              className={cn(fieldClassName, 'h-10 font-semibold font-mono tabular-nums')}
             >
               {[todayYear - 1, todayYear, todayYear + 1].map((y) => (
                 <option key={y} value={y}>
@@ -327,82 +353,46 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
               type="button"
               onClick={() => shiftMonth(1)}
               aria-label="Mes siguiente"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#CBD7EA] bg-white text-[#0F2347] hover:bg-[#F4F7FC] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
-            <button
-              type="button"
-              onClick={jumpToToday}
-              className="h-10 rounded-xl border border-slate-200 dark:border-slate-700 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
-            >
+            <RBButton variant="secondary" size="md" onClick={jumpToToday}>
               Mes actual
-            </button>
+            </RBButton>
           </div>
 
-          {/* Quick Actions & Mobile View Toggle */}
-          <div className="flex flex-wrap items-center gap-2">
-            {todayKey >= monthStart && todayKey <= monthEnd && (
-              <button
-                type="button"
-                onClick={() => setConfirmDayAction(todayKey)}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors whitespace-nowrap"
-              >
-                <CalendarCheck className="h-4 w-4" />
-                Completar hoy ({parseDateKey(todayKey).day})
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
-            >
-              <Download className="h-4 w-4" />
-              Exportar CSV
-            </button>
-
-            <div className="md:hidden inline-flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
-              <button
-                type="button"
-                onClick={() => setMobileDisplayMode('cards')}
-                className={cn(
-                  'inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold',
-                  mobileDisplayMode === 'cards'
-                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
-                    : 'text-slate-600 dark:text-slate-400'
-                )}
-              >
-                <LayoutList className="h-3.5 w-3.5" />
-                Tarjetas
-              </button>
-              <button
-                type="button"
-                onClick={() => setMobileDisplayMode('matrix')}
-                className={cn(
-                  'inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold',
-                  mobileDisplayMode === 'matrix'
-                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
-                    : 'text-slate-600 dark:text-slate-400'
-                )}
-              >
-                <Grid3X3 className="h-3.5 w-3.5" />
-                Matriz
-              </button>
-            </div>
+          <div className="md:hidden">
+            <SegmentedControl
+              value={mobileDisplayMode}
+              onChange={setMobileDisplayMode}
+              options={[
+                {
+                  id: 'cards',
+                  label: 'Tarjetas',
+                  icon: <LayoutList className="h-3.5 w-3.5" />,
+                },
+                {
+                  id: 'matrix',
+                  label: 'Matriz',
+                  icon: <Grid3X3 className="h-3.5 w-3.5" />,
+                },
+              ]}
+            />
           </div>
         </div>
 
         {/* Filters Row */}
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between pt-3 border-t border-[#EDF2FA] dark:border-slate-800">
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1 sm:w-56">
-              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#7E90AC]" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Filtrar programa..."
-                className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-9 pr-3 text-xs text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none"
+                className={cn(fieldClassName, 'h-9 w-full pl-9 pr-3 text-xs')}
               />
             </div>
 
@@ -410,7 +400,7 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
               aria-label="Filtrar por frecuencia"
               value={freqFilter}
               onChange={(e) => setFreqFilter(e.target.value)}
-              className="h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 text-xs font-medium"
+              className={cn(fieldClassName, 'h-9 px-2.5 text-xs font-semibold')}
             >
               <option value="ALL">Todos</option>
               <option value="L-V">L-V</option>
@@ -424,7 +414,7 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
               aria-label="Filtrar por estado"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'PENDING' | 'COMPLETE')}
-              className="h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 text-xs font-medium"
+              className={cn(fieldClassName, 'h-9 px-2.5 text-xs font-semibold')}
             >
               <option value="ALL">Todos los estados</option>
               <option value="PENDING">Con pendientes</option>
@@ -432,41 +422,40 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
             </select>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
-            <span className="inline-flex items-center gap-1">
-              <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-emerald-500 text-white">
+          <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-[#556987] dark:text-slate-400">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-[#0D5BD9] text-white">
                 <Check className="h-2.5 w-2.5" />
               </span>
               Entregada
             </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="inline-block h-4 w-4 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900" />
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block h-4 w-4 rounded border border-[#E6B8B8] bg-white dark:border-red-900 dark:bg-slate-900" />
               Pendiente
             </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-[#E5ECF6] dark:bg-slate-700 text-[#465B7C] dark:text-slate-300">
                 <Ban className="h-2.5 w-2.5" />
               </span>
               Sin emisión
             </span>
-            <span className="hidden sm:inline">· Clic derecho para nota / sin emisión</span>
+            <span className="hidden sm:inline">· Clic derecho para nota o sin emisión</span>
           </div>
         </div>
-      </section>
+      </SurfaceCard>
 
-      {/* Mobile Cards View (when selected on mobile < 768px) */}
+      {/* Mobile Cards View */}
       {mobileDisplayMode === 'cards' && (
         <section className="md:hidden space-y-3">
-          {/* Day selector scroller */}
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
-            <div className="flex items-center justify-between mb-2">
-              <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+          <SurfaceCard className="p-3.5">
+            <div className="flex items-center justify-between mb-2.5">
+              <p className="text-xs font-bold text-[#0B224B] dark:text-slate-200">
                 {formatFullDateEs(activeMobileDate)}
               </p>
               <button
                 type="button"
                 onClick={() => setConfirmDayAction(activeMobileDate)}
-                className="text-xs font-semibold text-indigo-600 dark:text-indigo-400"
+                className="text-xs font-semibold text-[#0D5BD9] dark:text-blue-400"
               >
                 Marcar todo el día
               </button>
@@ -485,10 +474,10 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                     className={cn(
                       'flex flex-col items-center justify-center rounded-xl min-w-[44px] min-h-[50px] px-2 transition-colors shrink-0',
                       isSelected
-                        ? 'bg-indigo-600 text-white'
+                        ? 'bg-[#0D5BD9] text-white'
                         : isToday
-                        ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
-                        : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                        ? 'bg-[#E9F1FE] text-[#0B2C6F] border border-[#BFD6FB] dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800'
+                        : 'bg-[#F4F7FC] text-[#3F5475] dark:bg-slate-800 dark:text-slate-300'
                     )}
                   >
                     <span className="text-[10px] font-medium opacity-80">{dow}</span>
@@ -497,7 +486,7 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                 );
               })}
             </div>
-          </div>
+          </SurfaceCard>
 
           <div className="space-y-2">
             {rowSummaries
@@ -514,10 +503,10 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                     className={cn(
                       'flex items-center justify-between gap-3 rounded-2xl border p-3.5 transition-colors',
                       status === 'delivered'
-                        ? 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-900/60 dark:bg-emerald-950/30'
+                        ? 'border-[#BFD6FB] bg-[#EEF4FF] dark:border-blue-900/60 dark:bg-blue-950/30'
                         : status === 'no_emission'
-                        ? 'border-slate-200 bg-slate-100/80 dark:border-slate-800 dark:bg-slate-800/50'
-                        : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
+                        ? 'border-[#DCE4F0] bg-[#EEF2F7] dark:border-slate-800 dark:bg-slate-800/50'
+                        : 'border-[#DCE4F0] bg-white dark:border-slate-800 dark:bg-slate-900'
                     )}
                   >
                     <button
@@ -529,20 +518,20 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                         className={cn(
                           'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors',
                           status === 'delivered'
-                            ? 'border-emerald-600 bg-emerald-600 text-white'
+                            ? 'border-[#0D5BD9] bg-[#0D5BD9] text-white'
                             : status === 'no_emission'
-                            ? 'border-slate-400 bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
-                            : 'border-slate-300 bg-white text-transparent dark:border-slate-700 dark:bg-slate-950'
+                            ? 'border-[#94A8C7] bg-[#E2E8F0] text-[#465B7C] dark:bg-slate-700 dark:text-slate-200'
+                            : 'border-[#E6B8B8] bg-white text-transparent dark:border-red-900 dark:bg-slate-950'
                         )}
                       >
                         {status === 'delivered' && <Check className="h-5 w-5" />}
                         {status === 'no_emission' && <Ban className="h-4 w-4" />}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        <p className="text-sm font-semibold text-[#0F2347] dark:text-slate-100 truncate">
                           {program.name}
                         </p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                        <p className="text-xs text-[#556987] dark:text-slate-400 tabular-nums">
                           {frequencyLabel} · Mes: {delivered}/{scheduled}
                           {rec?.note ? ` · "${rec.note}"` : ''}
                         </p>
@@ -552,7 +541,7 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                       type="button"
                       onClick={() => openCellDetail(program, activeMobileDate)}
                       aria-label={`Opciones para ${program.name}`}
-                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#556987] hover:bg-[#E9F1FE] hover:text-[#0D5BD9] dark:text-slate-400 dark:hover:bg-slate-800"
                     >
                       <MessageSquare className="h-4 w-4" />
                     </button>
@@ -563,21 +552,21 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
         </section>
       )}
 
-      {/* Full Interactive Matrix Grid (Desktop always, Mobile when toggled to Matrix) */}
-      <section
+      {/* Full Interactive Matrix Grid */}
+      <SurfaceCard
         className={cn(
-          'rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden',
+          'overflow-hidden',
           mobileDisplayMode === 'cards' ? 'hidden md:block' : 'block'
         )}
       >
-        <div className="overflow-auto custom-scrollbar max-h-[calc(100vh-260px)]">
+        <div className="overflow-auto custom-scrollbar max-h-[calc(100vh-280px)]">
           <table className="w-full border-collapse text-xs">
             <thead>
-              <tr className="bg-slate-100 dark:bg-slate-950 text-slate-700 dark:text-slate-300">
-                <th className="sticky top-0 left-0 z-30 min-w-[200px] sm:min-w-[230px] border-b border-r border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950 px-3 py-2.5 text-left font-semibold">
+              <tr className="bg-[#0B2C6F] text-white">
+                <th className="sticky top-0 left-0 z-30 min-w-[205px] sm:min-w-[235px] border-b border-r border-[#173D8A] bg-[#0B2C6F] px-3.5 py-2.5 text-left font-semibold">
                   Programa ({rowSummaries.length})
                 </th>
-                <th className="sticky top-0 z-20 min-w-[52px] border-b border-r border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950 px-2 py-2.5 text-center font-semibold">
+                <th className="sticky top-0 z-20 min-w-[54px] border-b border-r border-[#173D8A] bg-[#0B2C6F] px-2 py-2.5 text-center font-semibold">
                   Frec.
                 </th>
                 {monthDates.map((dt) => {
@@ -592,18 +581,18 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                       key={dt}
                       title={`Clic para completar todo el día ${day} (${WEEKDAY_INITIALS_ES[dowNum]})`}
                       className={cn(
-                        'sticky top-0 z-20 min-w-[34px] border-b border-r border-slate-200 dark:border-slate-800 p-0 text-center select-none',
+                        'sticky top-0 z-20 min-w-[34px] border-b border-r border-[#173D8A] p-0 text-center select-none',
                         isToday
-                          ? 'bg-indigo-600 text-white'
+                          ? 'bg-[#0D5BD9] text-white'
                           : isWeekend
-                          ? 'bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
-                          : 'bg-slate-100 dark:bg-slate-950'
+                          ? 'bg-[#092359] text-blue-100'
+                          : 'bg-[#0B2C6F] text-white'
                       )}
                     >
                       <button
                         type="button"
                         onClick={() => setConfirmDayAction(dt)}
-                        className="w-full py-1.5 px-1 flex flex-col items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+                        className="w-full py-1.5 px-1 flex flex-col items-center justify-center hover:bg-white/10 transition-colors"
                       >
                         <span className="font-mono text-[11px] font-bold tabular-nums leading-tight">
                           {day}
@@ -611,7 +600,7 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                         <span
                           className={cn(
                             'text-[10px] leading-tight',
-                            isToday ? 'text-indigo-100' : 'opacity-70'
+                            isToday ? 'text-white font-semibold' : 'text-blue-200/80'
                           )}
                         >
                           {dowLetter}
@@ -620,42 +609,39 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                     </th>
                   );
                 })}
-                <th className="sticky top-0 right-0 z-30 min-w-[92px] border-b border-l border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950 px-2.5 py-2.5 text-right font-semibold">
+                <th className="sticky top-0 right-0 z-30 min-w-[96px] border-b border-l border-[#173D8A] bg-[#0B2C6F] px-2.5 py-2.5 text-right font-semibold">
                   Cumpl.
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+            <tbody className="divide-y divide-[#E7EEF8] dark:divide-slate-800">
               {rowSummaries.map((row) => {
                 const { program, frequencyLabel, delivered, scheduled, pct } = row;
                 return (
                   <tr
                     key={program.id}
-                    className="group hover:bg-slate-50/70 dark:hover:bg-slate-800/30"
+                    className="group hover:bg-[#F8FAFD] dark:hover:bg-slate-800/30"
                   >
-                    {/* Sticky Left Program Name */}
-                    <td className="sticky left-0 z-10 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800/90 px-3 py-1.5">
+                    <td className="sticky left-0 z-10 border-r border-[#DCE4F0] dark:border-slate-800 bg-white dark:bg-slate-900 group-hover:bg-[#F4F7FC] dark:group-hover:bg-slate-800/90 px-3.5 py-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium text-slate-900 dark:text-slate-100 truncate max-w-[165px]">
+                        <span className="font-semibold text-[#0F2347] dark:text-slate-100 truncate max-w-[170px]">
                           {program.name}
                         </span>
                         <button
                           type="button"
                           onClick={() => handleMarkRowMonth(program)}
                           title="Completar días pendientes hasta hoy para este programa"
-                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 rounded p-1 text-slate-400 hover:bg-emerald-50 hover:text-emerald-600 dark:hover:bg-emerald-950/60 dark:hover:text-emerald-400 transition-opacity"
+                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 rounded p-1 text-[#7E90AC] hover:bg-[#E9F1FE] hover:text-[#0D5BD9] dark:hover:bg-blue-950/60 dark:hover:text-blue-400 transition-opacity"
                         >
                           <CheckCheck className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     </td>
 
-                    {/* Frequency Column */}
-                    <td className="border-r border-slate-200 dark:border-slate-800 px-2 py-1.5 text-center font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                    <td className="border-r border-[#DCE4F0] dark:border-slate-800 px-2 py-1.5 text-center font-mono text-[11px] font-medium text-[#556987] dark:text-slate-400">
                       {frequencyLabel}
                     </td>
 
-                    {/* Day Cells 1..31 */}
                     {monthDates.map((dt) => {
                       const rec = deliveryMap.get(`${program.id}_${dt}`);
                       const interactive = canInteractOnDate(program, dt, rec);
@@ -670,8 +656,10 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                           <td
                             key={dt}
                             className={cn(
-                              'border-r border-slate-200 dark:border-slate-800 cell-hatched',
-                              isWeekend ? 'bg-slate-100/80 dark:bg-slate-950/80' : 'bg-slate-50/70 dark:bg-slate-950/50'
+                              'border-r border-[#E7EEF8] dark:border-slate-800 cell-hatched',
+                              isWeekend
+                                ? 'bg-[#EDF2FA]/90 dark:bg-slate-950/80'
+                                : 'bg-[#F8FAFD] dark:bg-slate-950/50'
                             )}
                           />
                         );
@@ -681,8 +669,8 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                         <td
                           key={dt}
                           className={cn(
-                            'border-r border-slate-200 dark:border-slate-800 p-0.5 text-center relative',
-                            isToday ? 'bg-indigo-50/60 dark:bg-indigo-950/30' : ''
+                            'border-r border-[#E7EEF8] dark:border-slate-800 p-0.5 text-center relative',
+                            isToday ? 'bg-[#E9F1FE]/75 dark:bg-blue-950/30' : ''
                           )}
                         >
                           <button
@@ -714,14 +702,14 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                             className={cn(
                               'relative mx-auto flex h-7 w-7 items-center justify-center rounded-md transition-transform active:scale-95',
                               status === 'delivered'
-                                ? 'bg-emerald-500 text-white hover:bg-emerald-600'
+                                ? 'bg-[#0D5BD9] text-white hover:bg-[#0B4EC0]'
                                 : status === 'no_emission'
-                                ? 'bg-slate-200 text-slate-600 hover:bg-slate-300 dark:bg-slate-700 dark:text-slate-300'
+                                ? 'bg-[#E2E8F0] text-[#465B7C] hover:bg-[#CBD5E1] dark:bg-slate-700 dark:text-slate-300'
                                 : program.isSpecial
-                                ? 'border border-dashed border-indigo-300 dark:border-indigo-700 text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50'
+                                ? 'border border-dashed border-[#93B4EB] dark:border-blue-700 text-[#0D5BD9] hover:bg-[#E9F1FE] dark:hover:bg-blue-950/50'
                                 : isFixedScheduledDay(program, dt)
-                                ? 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 hover:border-indigo-400 dark:hover:border-indigo-500'
-                                : 'border border-slate-200 dark:border-slate-700'
+                                ? 'border border-[#DCE4F0] dark:border-slate-700 bg-white dark:bg-slate-950 hover:border-[#0D5BD9] dark:hover:border-blue-500'
+                                : 'border border-[#DCE4F0] dark:border-slate-700'
                             )}
                           >
                             {status === 'delivered' && <Check className="h-4 w-4 stroke-[2.5]" />}
@@ -732,7 +720,7 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                             {hasNote && (
                               <span
                                 aria-hidden="true"
-                                className="absolute top-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-amber-400 ring-1 ring-white dark:ring-slate-900"
+                                className="absolute top-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-[#D64545] ring-1 ring-white dark:ring-slate-900"
                               />
                             )}
                           </button>
@@ -740,21 +728,20 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                       );
                     })}
 
-                    {/* Sticky Right Row Summary */}
-                    <td className="sticky right-0 z-10 border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800/90 px-2.5 py-1.5 text-right font-mono tabular-nums">
+                    <td className="sticky right-0 z-10 border-l border-[#DCE4F0] dark:border-slate-800 bg-white dark:bg-slate-900 group-hover:bg-[#F4F7FC] dark:group-hover:bg-slate-800/90 px-2.5 py-1.5 text-right font-mono tabular-nums">
                       <span
                         className={cn(
-                          'font-semibold',
+                          'font-bold',
                           pct === 100
-                            ? 'text-emerald-600 dark:text-emerald-400'
+                            ? 'text-[#0D5BD9] dark:text-blue-400'
                             : pct !== null && pct < 70
-                            ? 'text-amber-600 dark:text-amber-400'
-                            : 'text-slate-700 dark:text-slate-200'
+                            ? 'text-[#C62828] dark:text-red-400'
+                            : 'text-[#0F2347] dark:text-slate-200'
                         )}
                       >
                         {delivered}/{scheduled}
                       </span>
-                      <span className="ml-1 text-[10px] text-slate-400">
+                      <span className="ml-1 text-[10px] text-[#7E90AC]">
                         {pct !== null ? `(${pct}%)` : ''}
                       </span>
                     </td>
@@ -766,7 +753,7 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                 <tr>
                   <td
                     colSpan={daysInMonth + 3}
-                    className="py-10 text-center text-sm text-slate-500 dark:text-slate-400"
+                    className="py-10 text-center text-sm text-[#556987] dark:text-slate-400"
                   >
                     No hay programas que coincidan con los filtros aplicados.
                   </td>
@@ -775,43 +762,38 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
             </tbody>
           </table>
         </div>
-      </section>
+      </SurfaceCard>
 
       {/* Bulk Day Confirmation Dialog */}
       {confirmDayAction && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xl">
-            <h3 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#05122E]/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-sm rounded-2xl border border-[#DCE4F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xl">
+            <h3 className="font-display text-base font-bold text-[#0B224B] dark:text-slate-100">
               Completar entregas del día
             </h3>
-            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+            <p className="mt-2 text-sm text-[#3F5475] dark:text-slate-300">
               ¿Deseas marcar como <strong>Entregadas</strong> todas las producciones programadas para el{' '}
               <strong>{formatFullDateEs(confirmDayAction)}</strong>?
             </p>
-            <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1.5 text-xs text-[#556987] dark:text-slate-400">
               Los programas eventuales (*) y los marcados como &quot;Sin emisión&quot; no se modificarán.
             </p>
             <div className="mt-5 flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmDayAction(null)}
-                className="rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
+              <RBButton variant="secondary" size="sm" onClick={() => setConfirmDayAction(null)}>
                 Cancelar
-              </button>
-              <button
-                type="button"
+              </RBButton>
+              <RBButton
+                variant="primary"
+                size="sm"
                 onClick={() => handleMarkWholeDay(confirmDayAction)}
-                className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
               >
                 Sí, marcar todas
-              </button>
+              </RBButton>
             </div>
           </div>
         </div>
       )}
 
-      {/* Cell Detail Modal */}
       <CellDetailModal
         open={Boolean(detailTarget)}
         program={detailTarget?.program ?? null}

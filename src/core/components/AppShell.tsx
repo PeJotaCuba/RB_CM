@@ -3,14 +3,13 @@ import {
   CalendarCheck2,
   ChevronLeft,
   ChevronRight,
-  FileSpreadsheet,
+  FileText,
   Grid3X3,
   HardDriveDownload,
+  Home,
   Layers,
-  LayoutDashboard,
   Menu,
   Moon,
-  Music2,
   Radio,
   Sun,
   X,
@@ -20,6 +19,7 @@ import type { SubViewDefinition, ViewId } from '../types';
 import { cn } from '../utils/cn';
 import { OfflineIndicator } from './OfflineIndicator';
 import { PWAInstallButton } from './PWAInstallButton';
+import { RadioBayamoBrandMark } from './ui';
 
 interface AppShellProps {
   stationName: string;
@@ -28,7 +28,6 @@ interface AppShellProps {
   onToggleTheme: () => void;
   isDark: boolean;
   headerSubtitle?: string;
-  headerActions?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -37,7 +36,7 @@ const SIDEBAR_COLLAPSED_KEY = 'radiocontrol_sidebar_collapsed';
 function ViewIcon({ name, className }: { name: SubViewDefinition['iconName']; className?: string }) {
   switch (name) {
     case 'LayoutDashboard':
-      return <LayoutDashboard className={className} />;
+      return <Home className={className} />;
     case 'Grid3X3':
       return <Grid3X3 className={className} />;
     case 'CalendarCheck2':
@@ -45,7 +44,7 @@ function ViewIcon({ name, className }: { name: SubViewDefinition['iconName']; cl
     case 'Radio':
       return <Radio className={className} />;
     case 'FileSpreadsheet':
-      return <FileSpreadsheet className={className} />;
+      return <FileText className={className} />;
     case 'HardDriveDownload':
       return <HardDriveDownload className={className} />;
   }
@@ -58,7 +57,6 @@ export const AppShell: React.FC<AppShellProps> = ({
   onToggleTheme,
   isDark,
   headerSubtitle,
-  headerActions,
   children,
 }) => {
   const activeModule = getActiveModule();
@@ -88,29 +86,30 @@ export const AppShell: React.FC<AppShellProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 flex flex-col lg:flex-row">
-      {/* Desktop Fixed Collapsible Sidebar (>= 1024px) */}
+    <div className="min-h-screen bg-[#F4F7FC] text-[#0F2347] dark:bg-slate-950 dark:text-slate-100 flex flex-col lg:flex-row">
+      {/* Desktop Deep Navy Sidebar (>= 1024px) */}
       <aside
         className={cn(
-          'hidden lg:flex lg:flex-col lg:shrink-0 lg:sticky lg:top-0 lg:h-screen border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 transition-[width] duration-200',
-          collapsed ? 'lg:w-[76px]' : 'lg:w-[264px]'
+          'hidden lg:flex lg:flex-col lg:shrink-0 lg:sticky lg:top-0 lg:h-screen bg-gradient-to-b from-[#0A2C70] via-[#0B2A69] to-[#082052] text-white transition-[width] duration-200 border-r border-[#081C46]',
+          collapsed ? 'lg:w-[78px]' : 'lg:w-[258px]'
         )}
       >
-        {/* Station Brand Header */}
-        <div className="flex h-16 items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 px-3.5">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white">
-              <Radio className="h-5 w-5" />
-            </div>
+        {/* Brand Lockup matching Radio Bayamo reference */}
+        <div className="flex h-20 items-center justify-between gap-2 px-4 border-b border-white/10">
+          <div className="flex items-center gap-3 min-w-0">
+            <RadioBayamoBrandMark className="h-7 w-8 text-white" accentRed />
             {!collapsed && (
-              <div className="min-w-0">
-                <p className="font-display text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
-                  {stationName}
-                </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                  Control de Emisora
-                </p>
-              </div>
+              <>
+                <span className="h-8 w-px bg-white/25 shrink-0" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="font-display text-[15px] font-bold tracking-tight text-white truncate leading-tight">
+                    {stationName}
+                  </p>
+                  <p className="text-[11px] font-medium text-blue-100/80 truncate mt-0.5">
+                    Radio Bayamo
+                  </p>
+                </div>
+              </>
             )}
           </div>
           <button
@@ -118,66 +117,54 @@ export const AppShell: React.FC<AppShellProps> = ({
             onClick={() => setCollapsed((c) => !c)}
             aria-label={collapsed ? 'Expandir menú lateral' : 'Colapsar menú lateral'}
             title={collapsed ? 'Expandir menú' : 'Colapsar menú'}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100 transition-colors"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-blue-100/80 hover:bg-white/10 hover:text-white transition-colors"
           >
             {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
           </button>
         </div>
 
-        {/* Active Module Navigation */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar px-3 py-4 space-y-6">
-          <div>
-            {!collapsed && (
-              <div className="mb-2 flex items-center gap-2 px-2.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                <Music2 className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
-                <span className="truncate">{activeModule.name}</span>
-              </div>
-            )}
-            <nav aria-label="Navegación principal" className="space-y-1">
-              {activeModule.views.map((view) => {
-                const isActive = activeView === view.id;
-                return (
-                  <button
-                    key={view.id}
-                    type="button"
-                    onClick={() => handleSelectView(view.id)}
-                    title={collapsed ? view.label : undefined}
+        {/* Navigation Links */}
+        <div className="flex-1 overflow-y-auto custom-scrollbar px-3 py-5 space-y-6">
+          <nav aria-label="Navegación principal" className="space-y-1.5">
+            {activeModule.views.map((view) => {
+              const isActive = activeView === view.id;
+              return (
+                <button
+                  key={view.id}
+                  type="button"
+                  onClick={() => handleSelectView(view.id)}
+                  title={collapsed ? view.label : undefined}
+                  className={cn(
+                    'w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[13.5px] transition-all text-left',
+                    collapsed ? 'justify-center px-0' : '',
+                    isActive
+                      ? 'bg-gradient-to-r from-[#EEF4FF] to-[#D4E4FC] text-[#0A2B6E] font-bold shadow-sm'
+                      : 'text-blue-100/90 font-medium hover:bg-white/10 hover:text-white'
+                  )}
+                >
+                  <ViewIcon
+                    name={view.iconName}
                     className={cn(
-                      'w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors text-left',
-                      collapsed ? 'justify-center px-0' : '',
-                      isActive
-                        ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-slate-100'
+                      'h-[18px] w-[18px] shrink-0',
+                      isActive ? 'text-[#0D5BD9]' : 'text-blue-200/80'
                     )}
-                  >
-                    <ViewIcon
-                      name={view.iconName}
-                      className={cn(
-                        'h-4 w-4 shrink-0',
-                        isActive
-                          ? 'text-indigo-600 dark:text-indigo-400'
-                          : 'text-slate-400 dark:text-slate-500'
-                      )}
-                    />
-                    {!collapsed && <span className="truncate">{view.label}</span>}
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
+                  />
+                  {!collapsed && <span className="truncate">{view.label}</span>}
+                </button>
+              );
+            })}
+          </nav>
 
           {/* Extensible Modular Architecture Slot */}
           {!collapsed && (
-            <div className="border-t border-slate-200 dark:border-slate-800 pt-4">
-              <div className="flex items-center gap-2 px-2.5 text-xs font-medium text-slate-400 dark:text-slate-500">
+            <div className="border-t border-white/10 pt-4">
+              <div className="flex items-center gap-2 px-2 text-xs font-semibold text-blue-200/75">
                 <Layers className="h-3.5 w-3.5 shrink-0" />
-                <span>Módulos de la Emisora</span>
+                <span>Módulos de la emisora</span>
               </div>
-              <div className="mt-2 rounded-lg border border-dashed border-slate-200 dark:border-slate-800 px-3 py-2.5 text-xs text-slate-500 dark:text-slate-400">
-                <p className="font-medium text-slate-700 dark:text-slate-300">
-                  Base modular activa
-                </p>
-                <p className="mt-0.5 text-[11px] leading-relaxed">
+              <div className="mt-2.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 text-xs text-blue-100/85">
+                <p className="font-semibold text-white">Base modular activa</p>
+                <p className="mt-0.5 text-[11px] leading-relaxed text-blue-100/75">
                   {FUTURE_MODULE_SLOTS[0].description}.
                 </p>
               </div>
@@ -185,24 +172,25 @@ export const AppShell: React.FC<AppShellProps> = ({
           )}
         </div>
 
-        {/* Sidebar Footer: PWA Install + Theme Toggle */}
-        <div className="border-t border-slate-200 dark:border-slate-800 p-3 space-y-2">
+        {/* Sidebar Footer */}
+        <div className="border-t border-white/10 p-3 space-y-2">
+          <OfflineIndicator darkSurface />
           <div className={cn('flex', collapsed ? 'justify-center' : '')}>
-            <PWAInstallButton compact={collapsed} />
+            <PWAInstallButton compact={collapsed} onDarkSidebar />
           </div>
           <button
             type="button"
             onClick={onToggleTheme}
             title={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
             className={cn(
-              'w-full flex items-center gap-2.5 rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors',
+              'w-full flex items-center gap-2.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-blue-50 hover:bg-white/10 transition-colors',
               collapsed ? 'justify-center px-0' : ''
             )}
           >
             {isDark ? (
-              <Sun className="h-4 w-4 shrink-0 text-amber-500" />
+              <Sun className="h-4 w-4 shrink-0 text-amber-300" />
             ) : (
-              <Moon className="h-4 w-4 shrink-0 text-slate-500" />
+              <Moon className="h-4 w-4 shrink-0 text-blue-200" />
             )}
             {!collapsed && <span>{isDark ? 'Modo Claro' : 'Modo Oscuro'}</span>}
           </button>
@@ -210,33 +198,35 @@ export const AppShell: React.FC<AppShellProps> = ({
       </aside>
 
       {/* Mobile Top Bar (< 1024px) */}
-      <header className="lg:hidden sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-3">
+      <header className="lg:hidden sticky top-0 z-30 flex h-14 items-center justify-between gap-2 bg-[#0B2C6F] text-white px-3 shadow-sm">
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={() => setMobileDrawerOpen(true)}
             aria-label="Abrir menú de navegación"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 transition-colors"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white hover:bg-white/10 transition-colors"
           >
             <Menu className="h-5 w-5" />
           </button>
+          <RadioBayamoBrandMark className="h-5 w-6 text-white shrink-0" accentRed />
           <div className="min-w-0">
-            <h1 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+            <p className="font-display text-sm font-bold text-white truncate leading-tight">
               {currentViewDef.shortLabel}
-            </h1>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+            </p>
+            <p className="text-[11px] text-blue-100/80 truncate leading-tight">
               {headerSubtitle || stationName}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
+          <OfflineIndicator compact />
           <button
             type="button"
             onClick={onToggleTheme}
             aria-label={isDark ? 'Activar modo claro' : 'Activar modo oscuro'}
-            className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors"
+            className="flex h-11 w-11 items-center justify-center rounded-xl text-blue-100 hover:bg-white/10 transition-colors"
           >
-            {isDark ? <Sun className="h-5 w-5 text-amber-500" /> : <Moon className="h-5 w-5" />}
+            {isDark ? <Sun className="h-5 w-5 text-amber-300" /> : <Moon className="h-5 w-5" />}
           </button>
         </div>
       </header>
@@ -245,30 +235,27 @@ export const AppShell: React.FC<AppShellProps> = ({
       {mobileDrawerOpen && (
         <div className="lg:hidden fixed inset-0 z-50 flex">
           <div
-            className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
+            className="fixed inset-0 bg-[#05122E]/65 backdrop-blur-xs"
             onClick={() => setMobileDrawerOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative z-10 flex w-[285px] max-w-[85vw] flex-col bg-white dark:bg-slate-900 h-full border-r border-slate-200 dark:border-slate-800 shadow-2xl">
-            <div className="flex h-16 items-center justify-between border-b border-slate-200 dark:border-slate-800 px-4">
+          <aside className="relative z-10 flex w-[288px] max-w-[85vw] flex-col bg-gradient-to-b from-[#0A2C70] to-[#082052] text-white h-full border-r border-[#081C46] shadow-2xl">
+            <div className="flex h-16 items-center justify-between border-b border-white/10 px-4">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white">
-                  <Radio className="h-5 w-5" />
-                </div>
+                <RadioBayamoBrandMark className="h-6 w-7 text-white" accentRed />
+                <span className="h-6 w-px bg-white/25 shrink-0" aria-hidden="true" />
                 <div className="min-w-0">
-                  <p className="font-display text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                  <p className="font-display text-sm font-bold text-white truncate">
                     {stationName}
                   </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    {activeModule.name}
-                  </p>
+                  <p className="text-[11px] text-blue-100/80 truncate">Radio Bayamo</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setMobileDrawerOpen(false)}
                 aria-label="Cerrar menú"
-                className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                className="flex h-11 w-11 items-center justify-center rounded-xl text-blue-100 hover:bg-white/10"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -283,19 +270,17 @@ export const AppShell: React.FC<AppShellProps> = ({
                     type="button"
                     onClick={() => handleSelectView(view.id)}
                     className={cn(
-                      'w-full flex items-center gap-3 rounded-xl px-3.5 min-h-[46px] text-sm font-medium transition-colors text-left',
+                      'w-full flex items-center gap-3 rounded-xl px-3.5 min-h-[46px] text-sm transition-colors text-left',
                       isActive
-                        ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
-                        : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+                        ? 'bg-gradient-to-r from-[#EEF4FF] to-[#D4E4FC] text-[#0A2B6E] font-bold'
+                        : 'text-blue-100/90 font-medium hover:bg-white/10 hover:text-white'
                     )}
                   >
                     <ViewIcon
                       name={view.iconName}
                       className={cn(
                         'h-5 w-5 shrink-0',
-                        isActive
-                          ? 'text-indigo-600 dark:text-indigo-400'
-                          : 'text-slate-400 dark:text-slate-500'
+                        isActive ? 'text-[#0D5BD9]' : 'text-blue-200/80'
                       )}
                     />
                     <span className="truncate">{view.label}</span>
@@ -303,52 +288,26 @@ export const AppShell: React.FC<AppShellProps> = ({
                 );
               })}
 
-              <div className="pt-4 mt-4 border-t border-slate-200 dark:border-slate-800">
-                <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-800 p-3 text-xs text-slate-500 dark:text-slate-400">
-                  <p className="font-medium text-slate-700 dark:text-slate-300">
-                    Módulos de la Emisora
-                  </p>
-                  <p className="mt-1 text-[11px] leading-relaxed">
-                    Arquitectura modular preparada para futuras áreas de la emisora.
+              <div className="pt-4 mt-4 border-t border-white/10">
+                <div className="rounded-xl border border-white/15 bg-white/5 p-3 text-xs text-blue-100/85">
+                  <p className="font-semibold text-white">Módulos de la emisora</p>
+                  <p className="mt-1 text-[11px] leading-relaxed text-blue-100/75">
+                    Arquitectura modular preparada para futuras áreas de Radio Bayamo.
                   </p>
                 </div>
               </div>
             </nav>
 
-            <div className="border-t border-slate-200 dark:border-slate-800 p-3 space-y-2">
-              <PWAInstallButton />
+            <div className="border-t border-white/10 p-3 space-y-2">
+              <PWAInstallButton onDarkSidebar />
             </div>
           </aside>
         </div>
       )}
 
-      {/* Main Content Area */}
+      {/* Main Workspace Viewport */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Desktop Workspace Top Bar */}
-        <div className="hidden lg:flex h-16 items-center justify-between gap-6 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-6">
-          <div className="min-w-0 flex items-center gap-3">
-            <h1 className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap">
-              {currentViewDef.label}
-            </h1>
-            {headerSubtitle && (
-              <>
-                <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">
-                  /
-                </span>
-                <span className="text-sm text-slate-500 dark:text-slate-400 truncate">
-                  {headerSubtitle}
-                </span>
-              </>
-            )}
-          </div>
-          <div className="flex items-center gap-3 shrink-0">
-            <OfflineIndicator />
-            {headerActions}
-          </div>
-        </div>
-
-        {/* Main Scrollable Viewport */}
-        <main className="flex-1 min-w-0 p-4 sm:p-6 max-w-[1680px] w-full mx-auto">
+        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:px-8 lg:py-6 max-w-[1680px] w-full mx-auto">
           {children}
         </main>
       </div>
