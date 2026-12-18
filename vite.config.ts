@@ -18,7 +18,7 @@ export default defineConfig(() => {
           name: 'RB Control Musical',
           short_name: 'RB Control',
           description: 'Control diario y mensual de producciones musicales de Radio Bayamo (Offline-First).',
-          theme_color: '#0B2C6F',
+          theme_color: '#1E4178',
           background_color: '#F4F7FC',
           display: 'standalone',
           start_url: '/',
@@ -57,8 +57,26 @@ export default defineConfig(() => {
         devOptions: {
           enabled: true,
           type: 'module',
+          suppressWarnings: true,
         },
       }),
+      // When HMR is disabled (or before Vite 8 WS connects), vite-plugin-pwa's injected
+      // dev-sw HMR script throws SendBeforeConnectError via import.meta.hot.send().
+      // Service worker registration is already handled directly in src/main.tsx via virtual:pwa-register.
+      {
+        name: 'fix-vite8-pwa-dev-hmr',
+        apply: 'serve',
+        enforce: 'post',
+        transformIndexHtml: {
+          order: 'post',
+          handler(html: string): string {
+            return html.replace(
+              /<script\s+id="vite-plugin-pwa:register-dev-sw"[\s\S]*?<\/script>\s*/gi,
+              ''
+            );
+          },
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

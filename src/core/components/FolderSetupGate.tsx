@@ -126,8 +126,8 @@ export const FolderSetupGate: React.FC<FolderSetupGateProps> = ({
       aria-describedby="folder-gate-desc"
     >
       <SurfaceCard className="w-full max-w-lg overflow-hidden shadow-xl border-[#DCE4F0] dark:border-slate-800">
-        {/* Top Navy Brand Header */}
-        <div className="bg-[#0B2C6F] px-6 py-5 text-white flex items-center gap-3.5">
+        {/* Top Medium-Dark Blue Brand Header */}
+        <div className="bg-[#1E4178] px-6 py-5 text-white flex items-center gap-3.5">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 border border-white/15 shrink-0">
             <RadioBayamoBrandMark className="h-6 w-7" accentRed />
           </div>
@@ -146,8 +146,8 @@ export const FolderSetupGate: React.FC<FolderSetupGateProps> = ({
             <div
               className={
                 isUnsupported
-                  ? 'flex h-11 w-11 items-center justify-center rounded-xl bg-[#FDECEC] text-[#C62828] dark:bg-red-950/50 dark:text-red-400 shrink-0'
-                  : 'flex h-11 w-11 items-center justify-center rounded-xl bg-[#EEF4FF] text-[#0D5BD9] dark:bg-blue-950/60 dark:text-blue-400 shrink-0'
+                  ? 'flex h-11 w-11 items-center justify-center rounded-xl bg-[#FBECEC] text-[#A33737] dark:bg-red-950/50 dark:text-red-400 shrink-0'
+                  : 'flex h-11 w-11 items-center justify-center rounded-xl bg-[#ECF2FB] text-[#25589D] dark:bg-blue-950/60 dark:text-blue-400 shrink-0'
               }
             >
               {isUnsupported ? (
@@ -162,7 +162,7 @@ export const FolderSetupGate: React.FC<FolderSetupGateProps> = ({
             <div className="space-y-1.5 min-w-0">
               <h1
                 id="folder-gate-title"
-                className="font-display text-lg font-extrabold text-[#0B224B] dark:text-slate-100 leading-snug"
+                className="font-display text-lg font-extrabold text-[#153057] dark:text-slate-100 leading-snug"
               >
                 {isUnsupported
                   ? 'Carpeta directa no disponible en este navegador'
@@ -172,7 +172,7 @@ export const FolderSetupGate: React.FC<FolderSetupGateProps> = ({
               </h1>
               <p
                 id="folder-gate-desc"
-                className="text-sm text-[#465B7C] dark:text-slate-300 leading-relaxed"
+                className="text-sm text-[#4B6182] dark:text-slate-300 leading-relaxed"
               >
                 {isUnsupported
                   ? 'Este navegador o dispositivo no permite elegir ni escribir directamente en una carpeta fija del sistema. Tus PDF y respaldos JSON seguirán guardándose o descargándose localmente sin internet.'
@@ -186,7 +186,7 @@ export const FolderSetupGate: React.FC<FolderSetupGateProps> = ({
           {feedbackError && (
             <div
               role="alert"
-              className="rounded-xl border border-[#F2C6C6] bg-[#FDECEC] px-4 py-3 text-xs font-medium text-[#9F1D1D] dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+              className="rounded-xl border border-[#E5BEBE] bg-[#FBECEC] px-4 py-3 text-xs font-medium text-[#822828] dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
             >
               {feedbackError}
             </div>
@@ -194,11 +194,11 @@ export const FolderSetupGate: React.FC<FolderSetupGateProps> = ({
 
           {/* Offline assurances */}
           <div className="rounded-xl border border-[#DCE4F0] bg-[#F4F7FC] p-4 space-y-2 dark:border-slate-800 dark:bg-slate-950/60">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#0B224B] dark:text-slate-200">
-              <HardDrive className="h-4 w-4 text-[#0D5BD9] dark:text-blue-400 shrink-0" />
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#153057] dark:text-slate-200">
+              <HardDrive className="h-4 w-4 text-[#25589D] dark:text-blue-400 shrink-0" />
               <span>Tus datos actuales permanecen seguros en este dispositivo</span>
             </div>
-            <ul className="space-y-1.5 text-xs text-[#556987] dark:text-slate-400 pl-6 list-disc">
+            <ul className="space-y-1.5 text-xs text-[#5B708F] dark:text-slate-400 pl-6 list-disc">
               <li>
                 Todos los programas, entregas e informes diarios/mensuales funcionan sin internet.
               </li>
@@ -247,7 +247,7 @@ export const FolderSetupGate: React.FC<FolderSetupGateProps> = ({
                     disabled={busy}
                     onClick={handleChooseFolder}
                   >
-                    <FolderOpen className="h-4 w-4 text-[#0D5BD9]" />
+                    <FolderOpen className="h-4 w-4 text-[#25589D]" />
                     Elegir otra carpeta
                   </RBButton>
                   <RBButton
@@ -281,20 +281,20 @@ export const FolderSetupGate: React.FC<FolderSetupGateProps> = ({
                   onClick={handleUseLocalDownloads}
                   className="w-full"
                 >
-                  <Download className="h-4 w-4 text-[#0D5BD9]" />
+                  <Download className="h-4 w-4 text-[#25589D]" />
                   Guardar o descargar localmente sin carpeta fija
                 </RBButton>
               </>
             )}
           </div>
 
-          <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-[#556987] dark:text-slate-400">
+          <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-[#5B708F] dark:text-slate-400">
             <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5 text-[#0D5BD9]" />
+              <ShieldCheck className="h-3.5 w-3.5 text-[#25589D]" />
               Puedes cambiar o quitar la carpeta en cualquier momento desde Ajustes.
             </span>
             {status.state === 'valid' && (
-              <span className="inline-flex items-center gap-1 text-[#0D5BD9] font-semibold">
+              <span className="inline-flex items-center gap-1 text-[#25589D] font-semibold">
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 Lista
               </span>

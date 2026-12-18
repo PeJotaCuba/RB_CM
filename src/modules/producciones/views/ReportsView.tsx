@@ -18,6 +18,7 @@ import {
   SegmentedControl,
   SurfaceCard,
 } from '../../../core/components/ui';
+import { runAutoBackupNow } from '../../../core/services/autoBackupService';
 import {
   getDirectoryStatus,
   recoverDirectoryPermission,
@@ -145,9 +146,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     const res = await selectDefaultDirectory();
     await refreshDirStatus();
     if (res.success) {
+      void runAutoBackupNow();
       showToast({
         title: 'Carpeta vinculada',
-        description: `Los PDFs se guardarán en "${res.folderName}".`,
+        description: `Los PDFs y el respaldo automático JSON se guardarán en "${res.folderName}".`,
         variant: 'success',
       });
     } else if (res.error) {
@@ -163,9 +165,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     const res = await recoverDirectoryPermission();
     await refreshDirStatus();
     if (res.success) {
+      void runAutoBackupNow();
       showToast({
         title: 'Permiso recuperado',
-        description: `Los PDFs volverán a guardarse en "${res.folderName}".`,
+        description: `Los PDFs y respaldos automáticos volverán a guardarse en "${res.folderName}".`,
         variant: 'success',
       });
     } else if (res.error) {
@@ -244,7 +247,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       <SurfaceCard className="p-4 sm:p-6 space-y-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="space-y-3">
-            <h2 className="font-display text-base font-bold text-[#0B224B] dark:text-slate-100">
+            <h2 className="font-display text-base font-bold text-[#153057] dark:text-slate-100">
               Configuración del informe
             </h2>
 
@@ -268,7 +271,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
-                  <span className="text-xs font-semibold px-2 text-[#0B224B] dark:text-slate-200">
+                  <span className="text-xs font-semibold px-2 text-[#153057] dark:text-slate-200">
                     {periodMeta.periodLabel}
                   </span>
                   <button
@@ -334,7 +337,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       className={cn(
                         'h-9 rounded-xl border px-3 text-xs font-semibold',
                         quarter === q
-                          ? 'border-[#0D5BD9] bg-[#0D5BD9] text-white'
+                          ? 'border-[#25589D] bg-[#25589D] text-white'
                           : 'border-[#CBD7EA] dark:border-slate-700'
                       )}
                     >
@@ -363,18 +366,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             className={cn(
               'rounded-xl border p-3.5 text-xs space-y-2 lg:max-w-sm',
               dirStatus?.state === 'needs_permission'
-                ? 'border-[#F2C6C6] bg-[#FDECEC] dark:border-red-900/60 dark:bg-red-950/30'
+                ? 'border-[#E5BEBE] bg-[#FBECEC] dark:border-red-900/60 dark:bg-red-950/30'
                 : 'border-[#DCE4F0] dark:border-slate-800 bg-[#F4F7FC] dark:bg-slate-950/60'
             )}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="font-semibold text-[#0B224B] dark:text-slate-200 inline-flex items-center gap-1.5 min-w-0">
+              <span className="font-semibold text-[#153057] dark:text-slate-200 inline-flex items-center gap-1.5 min-w-0">
                 {dirStatus?.state === 'valid' ? (
-                  <FolderCheck className="h-4 w-4 text-[#0D5BD9] dark:text-blue-400 shrink-0" />
+                  <FolderCheck className="h-4 w-4 text-[#25589D] dark:text-blue-400 shrink-0" />
                 ) : dirStatus?.state === 'needs_permission' ? (
-                  <FolderKey className="h-4 w-4 text-[#C62828] dark:text-red-400 shrink-0" />
+                  <FolderKey className="h-4 w-4 text-[#A33737] dark:text-red-400 shrink-0" />
                 ) : (
-                  <FolderOpen className="h-4 w-4 text-[#0D5BD9] dark:text-blue-400 shrink-0" />
+                  <FolderOpen className="h-4 w-4 text-[#25589D] dark:text-blue-400 shrink-0" />
                 )}
                 <span className="truncate">
                   {dirStatus?.state === 'valid'
@@ -391,7 +394,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <button
                     type="button"
                     onClick={handleRecoverFolderHere}
-                    className="inline-flex items-center gap-1 font-semibold text-[#C62828] hover:text-[#9F1D1D] dark:text-red-400 whitespace-nowrap"
+                    className="inline-flex items-center gap-1 font-semibold text-[#A33737] hover:text-[#822828] dark:text-red-400 whitespace-nowrap"
                   >
                     <RefreshCw className="h-3 w-3" />
                     Recuperar
@@ -401,7 +404,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <button
                     type="button"
                     onClick={handleChooseFolderHere}
-                    className="font-semibold text-[#0D5BD9] hover:text-[#0B4EC0] dark:text-blue-400 whitespace-nowrap"
+                    className="font-semibold text-[#25589D] hover:text-[#1D4680] dark:text-blue-400 whitespace-nowrap"
                   >
                     {dirStatus.state === 'valid'
                       ? 'Cambiar'
@@ -431,10 +434,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               type="checkbox"
               checked={useSmartLastDataCutoff}
               onChange={(e) => setUseSmartLastDataCutoff(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-[#CBD7EA] text-[#0D5BD9]"
+              className="mt-0.5 h-4 w-4 rounded border-[#CBD7EA] text-[#25589D]"
             />
             <div>
-              <span className="text-sm font-semibold text-[#0F2347] dark:text-slate-200">
+              <span className="text-sm font-semibold text-[#1B3861] dark:text-slate-200">
                 Calcular cumplimiento hasta la última fecha con datos registrados
               </span>
               <p className="text-xs text-[#556987] dark:text-slate-400">
@@ -473,7 +476,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   type="checkbox"
                   checked={includeMonthlyMatrix}
                   onChange={(e) => setIncludeMonthlyMatrix(e.target.checked)}
-                  className="h-4 w-4 rounded border-[#CBD7EA] text-[#0D5BD9]"
+                  className="h-4 w-4 rounded border-[#CBD7EA] text-[#25589D]"
                 />
                 Incluir matriz diaria del mes (orientación horizontal)
               </label>
@@ -483,7 +486,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 type="checkbox"
                 checked={includeSignature}
                 onChange={(e) => setIncludeSignature(e.target.checked)}
-                className="h-4 w-4 rounded border-[#CBD7EA] text-[#0D5BD9]"
+                className="h-4 w-4 rounded border-[#CBD7EA] text-[#25589D]"
               />
               Incluir espacio para firma del responsable
             </label>
@@ -499,7 +502,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               disabled={generating}
               onClick={() => handleExportPdf('picker')}
             >
-              <FolderOpen className="h-4 w-4 text-[#0D5BD9]" />
+              <FolderOpen className="h-4 w-4 text-[#25589D]" />
               Guardar en otra carpeta...
             </RBButton>
           )}
@@ -510,7 +513,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             disabled={generating}
             onClick={() => handleExportPdf('download')}
           >
-            <Download className="h-4 w-4 text-[#0D5BD9]" />
+            <Download className="h-4 w-4 text-[#25589D]" />
             Descarga directa
           </RBButton>
 
@@ -521,7 +524,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               disabled={generating}
               onClick={() => handleExportPdf('share')}
             >
-              <Share2 className="h-4 w-4 text-[#0D5BD9]" />
+              <Share2 className="h-4 w-4 text-[#25589D]" />
               Compartir
             </RBButton>
           )}
@@ -532,7 +535,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       <SurfaceCard className="overflow-hidden">
         <div className="border-b border-[#DCE4F0] dark:border-slate-800 p-4 sm:p-5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h3 className="font-display text-sm font-bold text-[#0B224B] dark:text-slate-100">
+            <h3 className="font-display text-sm font-bold text-[#153057] dark:text-slate-100">
               Vista previa de datos del reporte · {periodMeta.periodLabel}
             </h3>
             <p className="text-xs text-[#556987] dark:text-slate-400">
@@ -540,16 +543,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-4 text-xs font-mono tabular-nums">
-            <span className="text-[#0F2347] dark:text-slate-200">
+            <span className="text-[#1B3861] dark:text-slate-200">
               Prog: <strong>{analytics.totals.scheduled}</strong>
             </span>
-            <span className="text-[#0D5BD9] dark:text-blue-400">
+            <span className="text-[#25589D] dark:text-blue-400">
               Entreg: <strong>{analytics.totals.delivered}</strong>
             </span>
-            <span className="text-[#C62828] dark:text-red-400">
+            <span className="text-[#A33737] dark:text-red-400">
               Pend: <strong>{analytics.totals.pending}</strong>
             </span>
-            <span className="text-[#0B2C6F] dark:text-blue-300">
+            <span className="text-[#1E4178] dark:text-blue-300">
               Cumpl: <strong>{analytics.totals.compliancePct.toFixed(1)}%</strong>
             </span>
           </div>
@@ -574,20 +577,20 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <td className="py-2 px-4 text-center font-mono tabular-nums text-[#7E90AC]">
                     {idx + 1}
                   </td>
-                  <td className="py-2 px-4 font-semibold text-[#0F2347] dark:text-slate-100">
+                  <td className="py-2 px-4 font-semibold text-[#1B3861] dark:text-slate-100">
                     {row.program.name}
                   </td>
                   <td className="py-2 px-3 text-center font-mono text-[#556987]">
                     {row.frequencyLabel}
                   </td>
                   <td className="py-2 px-3 text-right font-mono tabular-nums">{row.scheduled}</td>
-                  <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-[#0D5BD9] dark:text-blue-400">
+                  <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-[#25589D] dark:text-blue-400">
                     {row.delivered}
                   </td>
-                  <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-[#C62828] dark:text-red-400">
+                  <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-[#A33737] dark:text-red-400">
                     {row.pending}
                   </td>
-                  <td className="py-2 px-4 text-right font-mono tabular-nums font-bold text-[#0B224B] dark:text-slate-200">
+                  <td className="py-2 px-4 text-right font-mono tabular-nums font-bold text-[#153057] dark:text-slate-200">
                     {row.compliancePct !== null ? `${row.compliancePct.toFixed(1)}%` : 'N/A'}
                   </td>
                 </tr>

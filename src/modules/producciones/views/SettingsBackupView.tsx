@@ -29,6 +29,12 @@ import {
 import { db, setSetting } from '../../../core/db/database';
 import { useOnlineStatus } from '../../../core/hooks/useOnlineStatus';
 import {
+  runAutoBackupNow,
+  setAutoBackupEnabled,
+  type AutoBackupStateStatus,
+} from '../../../core/services/autoBackupService';
+import {
+  AUTO_BACKUP_FILENAME,
   createFullBackupPayload,
   markBackupCompleted,
   restoreBackup,
@@ -55,6 +61,10 @@ interface SettingsBackupViewProps {
   onThemeChange: (theme: ThemePreference) => void;
   lastBackupAt: string | null;
   lastModifiedAt: string | null;
+  autoBackupEnabled: boolean;
+  lastAutoBackupAt: string | null;
+  autoBackupStatus: AutoBackupStateStatus;
+  autoBackupError: string | null;
   programs: Program[];
   deliveries: DeliveryRecord[];
 }
@@ -66,6 +76,10 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
   onThemeChange,
   lastBackupAt,
   lastModifiedAt,
+  autoBackupEnabled,
+  lastAutoBackupAt,
+  autoBackupStatus,
+  autoBackupError,
   programs,
   deliveries,
 }) => {
@@ -157,9 +171,10 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
     const res = await selectDefaultDirectory();
     await refreshDirStatus();
     if (res.success) {
+      await runAutoBackupNow();
       showToast({
         title: 'Carpeta de trabajo guardada',
-        description: `Los respaldos y PDFs se guardarán en "${res.folderName}".`,
+        description: `Los PDFs y "${AUTO_BACKUP_FILENAME}" se actualizarán automáticamente en "${res.folderName}".`,
         variant: 'success',
       });
     } else if (res.error) {
@@ -175,9 +190,10 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
     const res = await recoverDirectoryPermission();
     await refreshDirStatus();
     if (res.success) {
+      await runAutoBackupNow();
       showToast({
         title: 'Permiso recuperado',
-        description: `La carpeta "${res.folderName}" vuelve a estar activa para guardar PDF y JSON.`,
+        description: `La carpeta "${res.folderName}" vuelve a recibir respaldos automáticos y PDFs.`,
         variant: 'success',
       });
     } else if (res.error) {
@@ -187,6 +203,17 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
         variant: 'warning',
       });
     }
+  };
+
+  const handleToggleAutoBackup = async (nextEnabled: boolean) => {
+    await setAutoBackupEnabled(nextEnabled);
+    showToast({
+      title: nextEnabled ? 'Respaldo automático activado' : 'Respaldo automático pausado',
+      description: nextEnabled
+        ? `Cada cambio sobrescribirá "${AUTO_BACKUP_FILENAME}" en tu carpeta seleccionada.`
+        : 'Solo se generarán copias JSON cuando uses los botones manuales.',
+      variant: 'info',
+    });
   };
 
   const handleClearFolder = async () => {
@@ -310,18 +337,18 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
         className={cn(
           'rounded-2xl border p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between',
           backupWarning.needsBackup
-            ? 'border-[#F2C6C6] bg-[#FDECEC] dark:border-red-900/60 dark:bg-red-950/30'
-            : 'border-[#BFD6FB] bg-[#EEF4FF] dark:border-blue-900/60 dark:bg-blue-950/30'
+            ? 'border-[#E5BEBE] bg-[#FBECEC] dark:border-red-900/60 dark:bg-red-950/30'
+            : 'border-[#B4CBE8] bg-[#ECF2FB] dark:border-blue-900/60 dark:bg-blue-950/30'
         )}
       >
         <div className="flex items-start gap-3">
           {backupWarning.needsBackup ? (
-            <AlertTriangle className="h-5 w-5 text-[#C62828] dark:text-red-400 shrink-0 mt-0.5" />
+            <AlertTriangle className="h-5 w-5 text-[#A33737] dark:text-red-400 shrink-0 mt-0.5" />
           ) : (
-            <CheckCircle2 className="h-5 w-5 text-[#0D5BD9] dark:text-blue-400 shrink-0 mt-0.5" />
+            <CheckCircle2 className="h-5 w-5 text-[#25589D] dark:text-blue-400 shrink-0 mt-0.5" />
           )}
           <div>
-            <p className="text-sm font-bold text-[#0B224B] dark:text-slate-100">
+            <p className="text-sm font-bold text-[#153057] dark:text-slate-100">
               {backupWarning.message}
             </p>
             <p className="text-xs text-[#465B7C] dark:text-slate-400 mt-0.5">
@@ -342,7 +369,7 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
         {/* Identity & Appearance */}
         <SurfaceCard className="p-5 space-y-5">
           <div>
-            <h2 className="font-display text-base font-bold text-[#0B224B] dark:text-slate-100">
+            <h2 className="font-display text-base font-bold text-[#153057] dark:text-slate-100">
               Identidad y apariencia
             </h2>
             <p className="text-xs text-[#556987] dark:text-slate-400 mt-0.5">
@@ -353,7 +380,7 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
           <form onSubmit={handleSaveStationName} className="space-y-2">
             <label
               htmlFor="station-name-input"
-              className="block text-xs font-semibold text-[#0F2347] dark:text-slate-300"
+              className="block text-xs font-semibold text-[#1B3861] dark:text-slate-300"
             >
               Nombre de la aplicación / emisora
             </label>
@@ -373,7 +400,7 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
           </form>
 
           <div>
-            <span className="block text-xs font-semibold text-[#0F2347] dark:text-slate-300 mb-2">
+            <span className="block text-xs font-semibold text-[#1B3861] dark:text-slate-300 mb-2">
               Tema de interfaz
             </span>
             <div className="grid grid-cols-3 gap-2">
@@ -391,7 +418,7 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
                   className={cn(
                     'flex items-center justify-center gap-2 rounded-xl border py-2.5 text-xs font-semibold transition-colors',
                     theme === opt.id
-                      ? 'border-[#0D5BD9] bg-[#E9F1FE] text-[#0B2C6F] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-200'
+                      ? 'border-[#25589D] bg-[#E6EEF9] text-[#1E4178] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-200'
                       : 'border-[#DCE4F0] dark:border-slate-800 hover:bg-[#F8FAFD] dark:hover:bg-slate-800'
                   )}
                 >
@@ -404,10 +431,10 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
 
           <div className="border-t border-[#EDF2FA] dark:border-slate-800 pt-4 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold text-[#0F2347] dark:text-slate-300">
+              <h3 className="text-xs font-semibold text-[#1B3861] dark:text-slate-300">
                 Instalación y uso sin internet (PWA)
               </h3>
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0D5BD9] dark:text-blue-400">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#25589D] dark:text-blue-400">
                 <ShieldCheck className="h-3.5 w-3.5" />
                 {swReady ? 'Caché offline lista' : 'Preparando caché...'}
               </span>
@@ -429,7 +456,7 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
         <SurfaceCard className="p-5 space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 className="font-display text-base font-bold text-[#0B224B] dark:text-slate-100">
+              <h2 className="font-display text-base font-bold text-[#153057] dark:text-slate-100">
                 Carpeta de trabajo en tu dispositivo
               </h2>
               <p className="text-xs text-[#556987] dark:text-slate-400 mt-0.5">
@@ -437,9 +464,9 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
               </p>
             </div>
             {dirStatus?.state === 'valid' ? (
-              <FolderCheck className="h-6 w-6 text-[#0D5BD9] dark:text-blue-400 shrink-0" />
+              <FolderCheck className="h-6 w-6 text-[#25589D] dark:text-blue-400 shrink-0" />
             ) : dirStatus?.state === 'needs_permission' ? (
-              <FolderKey className="h-6 w-6 text-[#C62828] dark:text-red-400 shrink-0" />
+              <FolderKey className="h-6 w-6 text-[#A33737] dark:text-red-400 shrink-0" />
             ) : (
               <FolderOpen className="h-6 w-6 text-[#7E90AC] shrink-0" />
             )}
@@ -449,9 +476,9 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
             className={cn(
               'rounded-xl border p-4',
               dirStatus?.state === 'needs_permission'
-                ? 'border-[#F2C6C6] bg-[#FDECEC] dark:border-red-900/60 dark:bg-red-950/30'
+                ? 'border-[#E5BEBE] bg-[#FBECEC] dark:border-red-900/60 dark:bg-red-950/30'
                 : dirStatus?.state === 'unsupported'
-                ? 'border-[#F2C6C6]/80 bg-[#FFF7F7] dark:border-red-900/40 dark:bg-red-950/20'
+                ? 'border-[#E5BEBE]/80 bg-[#FDF4F4] dark:border-red-900/40 dark:bg-red-950/20'
                 : 'border-[#DCE4F0] dark:border-slate-800 bg-[#F4F7FC] dark:bg-slate-950/60'
             )}
           >
@@ -462,7 +489,7 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
                 ? 'Modo de guardado en este navegador'
                 : 'Carpeta vinculada actual'}
             </p>
-            <p className="mt-1 font-mono text-sm font-semibold text-[#0B224B] dark:text-slate-100">
+            <p className="mt-1 font-mono text-sm font-semibold text-[#153057] dark:text-slate-100">
               {dirStatus?.state === 'valid'
                 ? dirStatus.folderName
                 : dirStatus?.state === 'needs_permission'
@@ -472,7 +499,7 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
                 : 'Ninguna carpeta configurada'}
             </p>
             {dirStatus?.statusMessage && dirStatus.state !== 'valid' && (
-              <p className="mt-1.5 text-xs text-[#9F1D1D] dark:text-red-300 leading-relaxed">
+              <p className="mt-1.5 text-xs text-[#822828] dark:text-red-300 leading-relaxed">
                 {dirStatus.statusMessage}
               </p>
             )}
@@ -517,12 +544,93 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
       {/* Backup Export & Restore */}
       <SurfaceCard className="p-5 space-y-5">
         <div>
-          <h2 className="font-display text-base font-bold text-[#0B224B] dark:text-slate-100">
+          <h2 className="font-display text-base font-bold text-[#153057] dark:text-slate-100">
             Respaldo y restauración de información
           </h2>
           <p className="text-xs text-[#556987] dark:text-slate-400 mt-0.5">
-            Exporta copias de seguridad completas en formato JSON o hojas mensuales en CSV para Excel.
+            Genera respaldos manuales cuando quieras o mantén actualizado el respaldo automático JSON en segundo plano.
           </p>
+        </div>
+
+        {/* Automatic Background Backup Box */}
+        <div
+          className={cn(
+            'rounded-xl border p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between',
+            !autoBackupEnabled
+              ? 'border-[#DCE4F0] bg-[#F4F7FC] dark:border-slate-800 dark:bg-slate-950/60'
+              : dirStatus?.state === 'valid' && autoBackupStatus !== 'error'
+              ? 'border-[#B4CBE8] bg-[#ECF2FB] dark:border-blue-900/60 dark:bg-blue-950/30'
+              : 'border-[#E5BEBE] bg-[#FDF4F4] dark:border-red-900/50 dark:bg-red-950/20'
+          )}
+        >
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold text-[#153057] dark:text-slate-100">
+                Respaldo automático en segundo plano
+              </span>
+              <span
+                className={cn(
+                  'rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold',
+                  !autoBackupEnabled
+                    ? 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                    : dirStatus?.state === 'valid' && autoBackupStatus !== 'error'
+                    ? 'bg-[#25589D] text-white'
+                    : 'bg-[#FBECEC] text-[#A33737] dark:bg-red-950 dark:text-red-300'
+                )}
+              >
+                {!autoBackupEnabled
+                  ? 'Pausado'
+                  : dirStatus?.state === 'valid' && autoBackupStatus !== 'error'
+                  ? 'Activo'
+                  : dirStatus?.state === 'needs_permission'
+                  ? 'Requiere permiso'
+                  : 'Sin carpeta fija'}
+              </span>
+            </div>
+            <p className="text-xs text-[#465B7C] dark:text-slate-300 leading-relaxed">
+              {!autoBackupEnabled ? (
+                'El guardado automático está desactivado. Puedes seguir creando copias manuales en cualquier momento.'
+              ) : dirStatus?.state === 'valid' ? (
+                <>
+                  Cada dato nuevo o cambio sobrescribe automáticamente{' '}
+                  <span className="font-mono font-semibold text-[#153057] dark:text-slate-100">
+                    {AUTO_BACKUP_FILENAME}
+                  </span>{' '}
+                  en <span className="font-semibold">{dirStatus.folderName}</span>.
+                </>
+              ) : dirStatus?.state === 'needs_permission' ? (
+                `Recupera el permiso de «${dirStatus.pendingFolderName}» para reanudar la sobrescritura automática de ${AUTO_BACKUP_FILENAME}.`
+              ) : (
+                `Para sobrescribir ${AUTO_BACKUP_FILENAME} en segundo plano elige una carpeta compatible; mientras tanto usa «Exportar Respaldo Completo (.json)».`
+              )}
+            </p>
+            {autoBackupEnabled && lastAutoBackupAt && (
+              <p className="text-[11px] text-[#556987] dark:text-slate-400">
+                Última copia automática:{' '}
+                {new Date(lastAutoBackupAt).toLocaleString('es-ES', {
+                  dateStyle: 'medium',
+                  timeStyle: 'short',
+                })}
+              </p>
+            )}
+            {autoBackupEnabled && autoBackupStatus === 'error' && autoBackupError && (
+              <p className="text-[11px] font-medium text-[#A33737] dark:text-red-400">
+                {autoBackupError}
+              </p>
+            )}
+          </div>
+
+          <label className="inline-flex items-center gap-2 shrink-0 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={autoBackupEnabled}
+              onChange={(e) => void handleToggleAutoBackup(e.target.checked)}
+              className="h-4 w-4 rounded border-[#CBD7EA] text-[#25589D] focus:ring-[#25589D]"
+            />
+            <span className="text-xs font-semibold text-[#1B3861] dark:text-slate-200">
+              {autoBackupEnabled ? 'Activado' : 'Activar'}
+            </span>
+          </label>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -541,13 +649,13 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
               size="md"
               onClick={() => handleExportJsonBackup('picker')}
             >
-              <FolderOpen className="h-4 w-4 text-[#0D5BD9]" />
+              <FolderOpen className="h-4 w-4 text-[#25589D]" />
               Guardar respaldo en...
             </RBButton>
           )}
 
           <RBButton variant="secondary" size="md" onClick={handleExportCurrentMonthCsv}>
-            <FileSpreadsheet className="h-4 w-4 text-[#0D5BD9]" />
+            <FileSpreadsheet className="h-4 w-4 text-[#25589D]" />
             Exportar {MONTH_NAMES_ES[todayMonth - 1]} (.csv)
           </RBButton>
 
@@ -562,9 +670,9 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
             variant="secondary"
             size="md"
             onClick={() => fileInputRef.current?.click()}
-            className="border-[#BFD6FB] bg-[#EEF4FF] text-[#0B2C6F] hover:bg-[#DCE8FB]"
+            className="border-[#B4CBE8] bg-[#ECF2FB] text-[#1E4178] hover:bg-[#D9E6F7]"
           >
-            <Upload className="h-4 w-4 text-[#0D5BD9]" />
+            <Upload className="h-4 w-4 text-[#25589D]" />
             Restaurar desde respaldo (.json)
           </RBButton>
         </div>
@@ -573,7 +681,7 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
         {backupPreview && (
           <div className="rounded-xl border border-[#DCE4F0] dark:border-slate-700 bg-[#F4F7FC] dark:bg-slate-950 p-4 space-y-3">
             {!backupPreview.valid ? (
-              <div className="flex items-center justify-between gap-3 text-[#C62828] dark:text-red-400">
+              <div className="flex items-center justify-between gap-3 text-[#A33737] dark:text-red-400">
                 <p className="text-xs font-semibold">{backupPreview.error}</p>
                 <button
                   type="button"
@@ -586,13 +694,13 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
             ) : (
               <>
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-[#0B224B] dark:text-slate-100">
+                  <h3 className="text-sm font-bold text-[#153057] dark:text-slate-100">
                     Vista previa del respaldo
                   </h3>
                   <button
                     type="button"
                     onClick={() => setBackupPreview(null)}
-                    className="text-xs text-[#556987] hover:text-[#0B224B] dark:hover:text-slate-200"
+                    className="text-xs text-[#556987] hover:text-[#153057] dark:hover:text-slate-200"
                   >
                     Cancelar
                   </button>
@@ -600,7 +708,7 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                   <div>
                     <p className="text-[#556987]">Emisora</p>
-                    <p className="font-semibold text-[#0F2347] dark:text-slate-100">
+                    <p className="font-semibold text-[#1B3861] dark:text-slate-100">
                       {backupPreview.stationName}
                     </p>
                   </div>
@@ -652,7 +760,7 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
         {/* Data Utilities */}
         <div className="border-t border-[#EDF2FA] dark:border-slate-800 pt-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs text-[#556987] dark:text-slate-400">
-            <Database className="h-4 w-4 text-[#0D5BD9]" />
+            <Database className="h-4 w-4 text-[#25589D]" />
             <span>Base de datos local IndexedDB · RB Control Musical</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -672,9 +780,9 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
       </SurfaceCard>
 
       {confirmClearDeliveries && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#05122E]/60 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2342]/55 p-4 backdrop-blur-xs">
           <div className="w-full max-w-sm rounded-2xl border border-[#DCE4F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xl">
-            <h3 className="font-display text-base font-bold text-[#0B224B] dark:text-slate-100">
+            <h3 className="font-display text-base font-bold text-[#153057] dark:text-slate-100">
               Limpiar marcas de entrega
             </h3>
             <p className="mt-2 text-sm text-[#3F5475] dark:text-slate-300">

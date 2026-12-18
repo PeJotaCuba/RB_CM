@@ -1,4 +1,5 @@
 import React from 'react';
+import type { AutoBackupStateStatus } from '../../core/services/autoBackupService';
 import type { DeliveryRecord, Program, ThemePreference, ViewId } from '../../core/types';
 import { AgendaView } from './views/AgendaView';
 import { CatalogView } from './views/CatalogView';
@@ -15,6 +16,10 @@ interface ProduccionesModuleProps {
   onThemeChange: (theme: ThemePreference) => void;
   lastBackupAt: string | null;
   lastModifiedAt: string | null;
+  autoBackupEnabled: boolean;
+  lastAutoBackupAt: string | null;
+  autoBackupStatus: AutoBackupStateStatus;
+  autoBackupError: string | null;
   programs: Program[];
   deliveries: DeliveryRecord[];
   onNavigate: (view: ViewId) => void;
@@ -29,6 +34,10 @@ export const ProduccionesModule: React.FC<ProduccionesModuleProps> = ({
   onThemeChange,
   lastBackupAt,
   lastModifiedAt,
+  autoBackupEnabled,
+  lastAutoBackupAt,
+  autoBackupStatus,
+  autoBackupError,
   programs,
   deliveries,
   onNavigate,
@@ -67,6 +76,10 @@ export const ProduccionesModule: React.FC<ProduccionesModuleProps> = ({
           onThemeChange={onThemeChange}
           lastBackupAt={lastBackupAt}
           lastModifiedAt={lastModifiedAt}
+          autoBackupEnabled={autoBackupEnabled}
+          lastAutoBackupAt={lastAutoBackupAt}
+          autoBackupStatus={autoBackupStatus}
+          autoBackupError={autoBackupError}
           programs={programs}
           deliveries={deliveries}
         />

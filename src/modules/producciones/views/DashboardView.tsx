@@ -209,11 +209,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               Registrar entregas
             </RBButton>
             <RBButton variant="secondary" size="md" onClick={() => onNavigate('reportes')}>
-              <FileText className="h-4 w-4 text-[#0D5BD9]" />
+              <FileText className="h-4 w-4 text-[#25589D]" />
               Exportar PDF
             </RBButton>
             <RBButton variant="secondary" size="md" onClick={onQuickBackup}>
-              <Download className="h-4 w-4 text-[#0D5BD9]" />
+              <Download className="h-4 w-4 text-[#25589D]" />
               Hacer respaldo
             </RBButton>
           </>
@@ -240,18 +240,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   type="button"
                   onClick={() => setWeekRefDate((d) => addDaysToDateKey(d, -7))}
                   aria-label="Semana anterior"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#CBD7EA] bg-white text-[#0F2347] hover:bg-[#F4F7FC] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#CBD7EA] bg-white text-[#1B3861] hover:bg-[#F4F7FC] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
-                <span className="px-2 text-sm font-semibold text-[#0B224B] dark:text-slate-200 whitespace-nowrap">
+                <span className="px-2 text-sm font-semibold text-[#153057] dark:text-slate-200 whitespace-nowrap">
                   {periodRange.title}
                 </span>
                 <button
                   type="button"
                   onClick={() => setWeekRefDate((d) => addDaysToDateKey(d, 7))}
                   aria-label="Semana siguiente"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#CBD7EA] bg-white text-[#0F2347] hover:bg-[#F4F7FC] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#CBD7EA] bg-white text-[#1B3861] hover:bg-[#F4F7FC] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
@@ -264,7 +264,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   type="button"
                   onClick={() => shiftMonth(-1)}
                   aria-label="Mes anterior"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#CBD7EA] bg-white text-[#0F2347] hover:bg-[#F4F7FC] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#CBD7EA] bg-white text-[#1B3861] hover:bg-[#F4F7FC] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
@@ -299,7 +299,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   type="button"
                   onClick={() => shiftMonth(1)}
                   aria-label="Mes siguiente"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#CBD7EA] bg-white text-[#0F2347] hover:bg-[#F4F7FC] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#CBD7EA] bg-white text-[#1B3861] hover:bg-[#F4F7FC] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
@@ -317,7 +317,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       className={cn(
                         'px-3 py-1.5 text-xs font-semibold transition-colors',
                         quarter === q
-                          ? 'bg-[#0D5BD9] text-white'
+                          ? 'bg-[#25589D] text-white'
                           : 'bg-white dark:bg-slate-950 text-[#3F5475] dark:text-slate-300 hover:bg-[#F4F7FC] dark:hover:bg-slate-800'
                       )}
                     >
@@ -359,9 +359,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         <div className="mt-3 pt-3 border-t border-[#EDF2FA] dark:border-slate-800 flex items-center gap-2 text-xs text-[#556987] dark:text-slate-400">
-          <Calendar className="h-4 w-4 text-[#0D5BD9] dark:text-blue-400 shrink-0" />
+          <Calendar className="h-4 w-4 text-[#25589D] dark:text-blue-400 shrink-0" />
           <span>
-            <strong className="font-semibold text-[#0B224B] dark:text-slate-200">
+            <strong className="font-semibold text-[#153057] dark:text-slate-200">
               {periodRange.title}
             </strong>{' '}
             · {analytics.cutoffDescription}
@@ -373,10 +373,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <SurfaceCard className="p-4 sm:p-5">
           <div className="flex items-center gap-2 text-xs font-semibold text-[#465B7C] dark:text-slate-400">
-            <Calendar className="h-4 w-4 text-[#0D5BD9] dark:text-blue-400 shrink-0" />
+            <Calendar className="h-4 w-4 text-[#25589D] dark:text-blue-400 shrink-0" />
             <span className="truncate">Programadas esta semana</span>
           </div>
-          <p className="mt-2.5 font-display text-3xl sm:text-[34px] font-extrabold tabular-nums tracking-tight text-[#0B224B] dark:text-slate-100 leading-none">
+          <p className="mt-2.5 font-display text-3xl sm:text-[34px] font-extrabold tabular-nums tracking-tight text-[#153057] dark:text-slate-100 leading-none">
             {currentWeekAnalytics.totals.fullPeriodScheduled}
           </p>
           <p className="mt-2 text-xs text-[#556987] dark:text-slate-400 tabular-nums">
@@ -386,20 +386,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         <SurfaceCard className="p-4 sm:p-5">
           <div className="flex items-center gap-2 text-xs font-semibold text-[#465B7C] dark:text-slate-400">
-            <ClipboardCheck className="h-4 w-4 text-[#0D5BD9] dark:text-blue-400 shrink-0" />
+            <ClipboardCheck className="h-4 w-4 text-[#25589D] dark:text-blue-400 shrink-0" />
             <span className="truncate">Entregadas en el período</span>
           </div>
           <div className="mt-2.5 flex items-baseline gap-2">
-            <p className="font-display text-3xl sm:text-[34px] font-extrabold tabular-nums tracking-tight text-[#0D5BD9] dark:text-blue-400 leading-none">
+            <p className="font-display text-3xl sm:text-[34px] font-extrabold tabular-nums tracking-tight text-[#25589D] dark:text-blue-400 leading-none">
               {analytics.totals.delivered}
             </p>
-            <span className="font-mono text-sm font-semibold tabular-nums text-[#0B2C6F] dark:text-blue-300">
+            <span className="font-mono text-sm font-semibold tabular-nums text-[#1E4178] dark:text-blue-300">
               ({analytics.totals.compliancePct.toFixed(0)}%)
             </span>
           </div>
           <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[#E5ECF6] dark:bg-slate-800">
             <div
-              className="h-full rounded-full bg-[#0D5BD9] transition-[width] duration-300"
+              className="h-full rounded-full bg-[#25589D] transition-[width] duration-300"
               style={{ width: `${Math.min(100, analytics.totals.compliancePct)}%` }}
             />
           </div>
@@ -407,10 +407,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         <SurfaceCard className="p-4 sm:p-5">
           <div className="flex items-center gap-2 text-xs font-semibold text-[#465B7C] dark:text-slate-400">
-            <ListTodo className="h-4 w-4 text-[#C62828] dark:text-red-400 shrink-0" />
+            <ListTodo className="h-4 w-4 text-[#A33737] dark:text-red-400 shrink-0" />
             <span className="truncate">Pendientes al corte</span>
           </div>
-          <p className="mt-2.5 font-display text-3xl sm:text-[34px] font-extrabold tabular-nums tracking-tight text-[#C62828] dark:text-red-400 leading-none">
+          <p className="mt-2.5 font-display text-3xl sm:text-[34px] font-extrabold tabular-nums tracking-tight text-[#A33737] dark:text-red-400 leading-none">
             {analytics.totals.pending}
           </p>
           <p className="mt-2 text-xs text-[#556987] dark:text-slate-400 tabular-nums">
@@ -422,10 +422,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         <SurfaceCard className="p-4 sm:p-5">
           <div className="flex items-center gap-2 text-xs font-semibold text-[#465B7C] dark:text-slate-400">
-            <Clock className="h-4 w-4 text-[#0D5BD9] dark:text-blue-400 shrink-0" />
+            <Clock className="h-4 w-4 text-[#25589D] dark:text-blue-400 shrink-0" />
             <span className="truncate">Programas con atrasos</span>
           </div>
-          <p className="mt-2.5 font-display text-3xl sm:text-[34px] font-extrabold tabular-nums tracking-tight text-[#0D5BD9] dark:text-blue-400 leading-none">
+          <p className="mt-2.5 font-display text-3xl sm:text-[34px] font-extrabold tabular-nums tracking-tight text-[#25589D] dark:text-blue-400 leading-none">
             {analytics.totals.programsWithDelayCount}
           </p>
           <p className="mt-2 text-xs text-[#556987] dark:text-slate-400 tabular-nums">
@@ -440,9 +440,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <SurfaceCard className="lg:col-span-2 p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-2 mb-4">
             <div className="flex items-start gap-2.5">
-              <BarChart2 className="h-5 w-5 text-[#0D5BD9] dark:text-blue-400 mt-0.5 shrink-0" />
+              <BarChart2 className="h-5 w-5 text-[#25589D] dark:text-blue-400 mt-0.5 shrink-0" />
               <div>
-                <h2 className="font-display text-base font-bold text-[#0B224B] dark:text-slate-100">
+                <h2 className="font-display text-base font-bold text-[#153057] dark:text-slate-100">
                   Evolución diaria de entregas
                 </h2>
                 <p className="text-xs text-[#556987] dark:text-slate-400">
@@ -452,11 +452,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
             <div className="flex items-center gap-4 text-xs font-medium text-[#3F5475] dark:text-slate-300">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-3 w-3 rounded-[3px] bg-[#0D5BD9]" />
+                <span className="h-3 w-3 rounded-[3px] bg-[#25589D]" />
                 Entregadas
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-3 w-3 rounded-[3px] bg-[#D64545]" />
+                <span className="h-3 w-3 rounded-[3px] bg-[#B34242]" />
                 Pendientes
               </span>
             </div>
@@ -483,7 +483,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 >
                   <CartesianGrid
                     strokeDasharray="3 3"
-                    stroke="rgba(13, 91, 217, 0.1)"
+                    stroke="rgba(37, 88, 157, 0.12)"
                     vertical={false}
                   />
                   <XAxis
@@ -501,8 +501,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: '#0B2C6F',
-                      borderColor: '#1E40AF',
+                      backgroundColor: '#1E4178',
+                      borderColor: '#346AA8',
                       borderRadius: '12px',
                       color: '#FFFFFF',
                       fontSize: '12px',
@@ -518,8 +518,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       return item ? `${item.label} · ${item.pct}% cumplimiento` : String(label);
                     }}
                   />
-                  <Bar dataKey="delivered" stackId="a" fill="#0D5BD9" radius={[0, 0, 0, 0]} />
-                  <Bar dataKey="pending" stackId="a" fill="#D64545" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="delivered" stackId="a" fill="#25589D" radius={[0, 0, 0, 0]} />
+                  <Bar dataKey="pending" stackId="a" fill="#B34242" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -529,9 +529,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {/* Compliance by Frequency */}
         <SurfaceCard className="p-4 sm:p-5">
           <div className="flex items-start gap-2.5 mb-4">
-            <Radio className="h-5 w-5 text-[#0D5BD9] dark:text-blue-400 mt-0.5 shrink-0" />
+            <Radio className="h-5 w-5 text-[#25589D] dark:text-blue-400 mt-0.5 shrink-0" />
             <div>
-              <h2 className="font-display text-base font-bold text-[#0B224B] dark:text-slate-100">
+              <h2 className="font-display text-base font-bold text-[#153057] dark:text-slate-100">
                 Cumplimiento por frecuencia
               </h2>
               <p className="text-xs text-[#556987] dark:text-slate-400">
@@ -544,7 +544,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             {analytics.frequencyStats.map((grp) => (
               <div key={grp.group} className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-[#0F2347] dark:text-slate-200">
+                  <span className="font-semibold text-[#1B3861] dark:text-slate-200">
                     {grp.label}
                   </span>
                   <span className="font-mono tabular-nums text-[#556987] dark:text-slate-400">
@@ -556,10 +556,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     className={cn(
                       'h-full rounded-full transition-[width] duration-300',
                       grp.compliancePct >= 75
-                        ? 'bg-[#0D5BD9]'
+                        ? 'bg-[#25589D]'
                         : grp.compliancePct > 0
-                        ? 'bg-[#D64545]'
-                        : 'bg-[#0D5BD9]'
+                        ? 'bg-[#B34242]'
+                        : 'bg-[#25589D]'
                     )}
                     style={{ width: `${Math.min(100, grp.compliancePct)}%` }}
                   />
@@ -580,8 +580,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <SurfaceCard className="p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2">
-              <Award className="h-4 w-4 text-[#0D5BD9] dark:text-blue-400" />
-              <h2 className="font-display text-sm font-bold text-[#0B224B] dark:text-slate-100">
+              <Award className="h-4 w-4 text-[#25589D] dark:text-blue-400" />
+              <h2 className="font-display text-sm font-bold text-[#153057] dark:text-slate-100">
                 Programas con cumplimiento total (100%)
               </h2>
             </div>
@@ -601,14 +601,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   className="flex items-center justify-between py-2.5 text-sm"
                 >
                   <div className="min-w-0">
-                    <p className="font-semibold text-[#0F2347] dark:text-slate-200 truncate">
+                    <p className="font-semibold text-[#1B3861] dark:text-slate-200 truncate">
                       {item.program.name}
                     </p>
                     <p className="text-xs text-[#556987] dark:text-slate-400">
                       {item.frequencyLabel}
                     </p>
                   </div>
-                  <span className="font-mono text-xs font-semibold tabular-nums text-[#0D5BD9] dark:text-blue-400 whitespace-nowrap">
+                  <span className="font-mono text-xs font-semibold tabular-nums text-[#25589D] dark:text-blue-400 whitespace-nowrap">
                     {item.delivered}/{item.scheduled} · 100%
                   </span>
                 </div>
@@ -620,21 +620,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <SurfaceCard className="p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2">
-              <AlertCircle className="h-4 w-4 text-[#C62828] dark:text-red-400" />
-              <h2 className="font-display text-sm font-bold text-[#0B224B] dark:text-slate-100">
+              <AlertCircle className="h-4 w-4 text-[#A33737] dark:text-red-400" />
+              <h2 className="font-display text-sm font-bold text-[#153057] dark:text-slate-100">
                 Programas con entregas pendientes
               </h2>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('matriz')}
-              className="text-xs font-semibold text-[#0D5BD9] hover:text-[#0B4EC0] dark:text-blue-400"
+              className="text-xs font-semibold text-[#25589D] hover:text-[#1D4680] dark:text-blue-400"
             >
               Ver en matriz
             </button>
           </div>
           {delayedPrograms.length === 0 ? (
-            <p className="text-xs text-[#0D5BD9] dark:text-blue-400 py-4 font-medium">
+            <p className="text-xs text-[#25589D] dark:text-blue-400 py-4 font-medium">
               Sin atrasos registrados hasta el corte evaluado.
             </p>
           ) : (
@@ -645,14 +645,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   className="flex items-center justify-between py-2.5 text-sm"
                 >
                   <div className="min-w-0">
-                    <p className="font-semibold text-[#0F2347] dark:text-slate-200 truncate">
+                    <p className="font-semibold text-[#1B3861] dark:text-slate-200 truncate">
                       {item.program.name}
                     </p>
                     <p className="text-xs text-[#556987] dark:text-slate-400">
                       {item.frequencyLabel} · {item.delivered} entregadas de {item.scheduled}
                     </p>
                   </div>
-                  <span className="font-mono text-xs font-semibold tabular-nums text-[#C62828] dark:text-red-400 whitespace-nowrap">
+                  <span className="font-mono text-xs font-semibold tabular-nums text-[#A33737] dark:text-red-400 whitespace-nowrap">
                     {item.pending} {item.pending === 1 ? 'pendiente' : 'pendientes'}
                   </span>
                 </div>
@@ -666,7 +666,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <SurfaceCard className="overflow-hidden">
         <div className="p-4 sm:p-5 border-b border-[#DCE4F0] dark:border-slate-800 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="font-display text-base font-bold text-[#0B224B] dark:text-slate-100">
+            <h2 className="font-display text-base font-bold text-[#153057] dark:text-slate-100">
               Resumen por programa
             </h2>
             <p className="text-xs text-[#556987] dark:text-slate-400">
@@ -708,7 +708,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSort('name')}
-                    className="inline-flex items-center gap-1 hover:text-[#0B224B] dark:hover:text-slate-100"
+                    className="inline-flex items-center gap-1 hover:text-[#153057] dark:hover:text-slate-100"
                   >
                     Programa <ArrowUpDown className="h-3 w-3" />
                   </button>
@@ -718,7 +718,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSort('scheduled')}
-                    className="inline-flex items-center gap-1 hover:text-[#0B224B] dark:hover:text-slate-100"
+                    className="inline-flex items-center gap-1 hover:text-[#153057] dark:hover:text-slate-100"
                   >
                     Prog. <ArrowUpDown className="h-3 w-3" />
                   </button>
@@ -727,7 +727,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSort('delivered')}
-                    className="inline-flex items-center gap-1 hover:text-[#0B224B] dark:hover:text-slate-100"
+                    className="inline-flex items-center gap-1 hover:text-[#153057] dark:hover:text-slate-100"
                   >
                     Entreg. <ArrowUpDown className="h-3 w-3" />
                   </button>
@@ -736,7 +736,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSort('pending')}
-                    className="inline-flex items-center gap-1 hover:text-[#0B224B] dark:hover:text-slate-100"
+                    className="inline-flex items-center gap-1 hover:text-[#153057] dark:hover:text-slate-100"
                   >
                     Pend. <ArrowUpDown className="h-3 w-3" />
                   </button>
@@ -745,7 +745,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSort('pct')}
-                    className="inline-flex items-center gap-1 hover:text-[#0B224B] dark:hover:text-slate-100"
+                    className="inline-flex items-center gap-1 hover:text-[#153057] dark:hover:text-slate-100"
                   >
                     Cumplimiento <ArrowUpDown className="h-3 w-3" />
                   </button>
@@ -760,7 +760,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     key={stat.program.id}
                     className="hover:bg-[#F8FAFD] dark:hover:bg-slate-800/40 transition-colors"
                   >
-                    <td className="py-2.5 px-4 font-semibold text-[#0F2347] dark:text-slate-100">
+                    <td className="py-2.5 px-4 font-semibold text-[#1B3861] dark:text-slate-100">
                       {stat.program.name}
                     </td>
                     <td className="py-2.5 px-3 text-xs font-mono text-[#556987] dark:text-slate-400">
@@ -769,10 +769,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#3F5475] dark:text-slate-300">
                       {stat.scheduled}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold text-[#0D5BD9] dark:text-blue-400">
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold text-[#25589D] dark:text-blue-400">
                       {stat.delivered}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold text-[#C62828] dark:text-red-400">
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold text-[#A33737] dark:text-red-400">
                       {stat.pending}
                     </td>
                     <td className="py-2.5 px-4">
@@ -784,13 +784,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                               stat.compliancePct === null
                                 ? 'bg-slate-300 dark:bg-slate-700'
                                 : pct >= 75
-                                ? 'bg-[#0D5BD9]'
-                                : 'bg-[#D64545]'
+                                ? 'bg-[#25589D]'
+                                : 'bg-[#B34242]'
                             )}
                             style={{ width: `${stat.compliancePct === null ? 0 : Math.min(100, pct)}%` }}
                           />
                         </div>
-                        <span className="font-mono text-xs font-bold tabular-nums w-12 text-right text-[#0B224B] dark:text-slate-200">
+                        <span className="font-mono text-xs font-bold tabular-nums w-12 text-right text-[#153057] dark:text-slate-200">
                           {stat.compliancePct !== null ? `${stat.compliancePct.toFixed(1)}%` : 'N/A'}
                         </span>
                       </div>

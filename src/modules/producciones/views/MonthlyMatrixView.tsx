@@ -306,7 +306,7 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
               </RBButton>
             )}
             <RBButton variant="secondary" size="md" onClick={handleExportCsv}>
-              <Download className="h-4 w-4 text-[#0D5BD9]" />
+              <Download className="h-4 w-4 text-[#25589D]" />
               Exportar CSV
             </RBButton>
           </>
@@ -321,7 +321,7 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
               type="button"
               onClick={() => shiftMonth(-1)}
               aria-label="Mes anterior"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#CBD7EA] bg-white text-[#0F2347] hover:bg-[#F4F7FC] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#CBD7EA] bg-white text-[#1B3861] hover:bg-[#F4F7FC] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
@@ -353,7 +353,7 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
               type="button"
               onClick={() => shiftMonth(1)}
               aria-label="Mes siguiente"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#CBD7EA] bg-white text-[#0F2347] hover:bg-[#F4F7FC] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#CBD7EA] bg-white text-[#1B3861] hover:bg-[#F4F7FC] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -424,13 +424,13 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
 
           <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-[#556987] dark:text-slate-400">
             <span className="inline-flex items-center gap-1.5">
-              <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-[#0D5BD9] text-white">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-[#25589D] text-white">
                 <Check className="h-2.5 w-2.5" />
               </span>
               Entregada
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-4 w-4 rounded border border-[#E6B8B8] bg-white dark:border-red-900 dark:bg-slate-900" />
+              <span className="inline-block h-4 w-4 rounded border border-[#DFB2B2] bg-white dark:border-red-900 dark:bg-slate-900" />
               Pendiente
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -449,13 +449,13 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
         <section className="md:hidden space-y-3">
           <SurfaceCard className="p-3.5">
             <div className="flex items-center justify-between mb-2.5">
-              <p className="text-xs font-bold text-[#0B224B] dark:text-slate-200">
+              <p className="text-xs font-bold text-[#153057] dark:text-slate-200">
                 {formatFullDateEs(activeMobileDate)}
               </p>
               <button
                 type="button"
                 onClick={() => setConfirmDayAction(activeMobileDate)}
-                className="text-xs font-semibold text-[#0D5BD9] dark:text-blue-400"
+                className="text-xs font-semibold text-[#25589D] dark:text-blue-400"
               >
                 Marcar todo el día
               </button>
@@ -474,9 +474,9 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                     className={cn(
                       'flex flex-col items-center justify-center rounded-xl min-w-[44px] min-h-[50px] px-2 transition-colors shrink-0',
                       isSelected
-                        ? 'bg-[#0D5BD9] text-white'
+                        ? 'bg-[#25589D] text-white'
                         : isToday
-                        ? 'bg-[#E9F1FE] text-[#0B2C6F] border border-[#BFD6FB] dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800'
+                        ? 'bg-[#E6EEF9] text-[#1E4178] border border-[#B4CBE8] dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800'
                         : 'bg-[#F4F7FC] text-[#3F5475] dark:bg-slate-800 dark:text-slate-300'
                     )}
                   >
@@ -503,7 +503,7 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                     className={cn(
                       'flex items-center justify-between gap-3 rounded-2xl border p-3.5 transition-colors',
                       status === 'delivered'
-                        ? 'border-[#BFD6FB] bg-[#EEF4FF] dark:border-blue-900/60 dark:bg-blue-950/30'
+                        ? 'border-[#B4CBE8] bg-[#ECF2FB] dark:border-blue-900/60 dark:bg-blue-950/30'
                         : status === 'no_emission'
                         ? 'border-[#DCE4F0] bg-[#EEF2F7] dark:border-slate-800 dark:bg-slate-800/50'
                         : 'border-[#DCE4F0] bg-white dark:border-slate-800 dark:bg-slate-900'
@@ -518,17 +518,17 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                         className={cn(
                           'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors',
                           status === 'delivered'
-                            ? 'border-[#0D5BD9] bg-[#0D5BD9] text-white'
+                            ? 'border-[#25589D] bg-[#25589D] text-white'
                             : status === 'no_emission'
                             ? 'border-[#94A8C7] bg-[#E2E8F0] text-[#465B7C] dark:bg-slate-700 dark:text-slate-200'
-                            : 'border-[#E6B8B8] bg-white text-transparent dark:border-red-900 dark:bg-slate-950'
+                            : 'border-[#DFB2B2] bg-white text-transparent dark:border-red-900 dark:bg-slate-950'
                         )}
                       >
                         {status === 'delivered' && <Check className="h-5 w-5" />}
                         {status === 'no_emission' && <Ban className="h-4 w-4" />}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-[#0F2347] dark:text-slate-100 truncate">
+                        <p className="text-sm font-semibold text-[#1B3861] dark:text-slate-100 truncate">
                           {program.name}
                         </p>
                         <p className="text-xs text-[#556987] dark:text-slate-400 tabular-nums">
@@ -541,7 +541,7 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                       type="button"
                       onClick={() => openCellDetail(program, activeMobileDate)}
                       aria-label={`Opciones para ${program.name}`}
-                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#556987] hover:bg-[#E9F1FE] hover:text-[#0D5BD9] dark:text-slate-400 dark:hover:bg-slate-800"
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#556987] hover:bg-[#E6EEF9] hover:text-[#25589D] dark:text-slate-400 dark:hover:bg-slate-800"
                     >
                       <MessageSquare className="h-4 w-4" />
                     </button>
@@ -562,11 +562,11 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
         <div className="overflow-auto custom-scrollbar max-h-[calc(100vh-280px)]">
           <table className="w-full border-collapse text-xs">
             <thead>
-              <tr className="bg-[#0B2C6F] text-white">
-                <th className="sticky top-0 left-0 z-30 min-w-[205px] sm:min-w-[235px] border-b border-r border-[#173D8A] bg-[#0B2C6F] px-3.5 py-2.5 text-left font-semibold">
+              <tr className="bg-[#1E4178] text-white">
+                <th className="sticky top-0 left-0 z-30 min-w-[205px] sm:min-w-[235px] border-b border-r border-[#325A96] bg-[#1E4178] px-3.5 py-2.5 text-left font-semibold">
                   Programa ({rowSummaries.length})
                 </th>
-                <th className="sticky top-0 z-20 min-w-[54px] border-b border-r border-[#173D8A] bg-[#0B2C6F] px-2 py-2.5 text-center font-semibold">
+                <th className="sticky top-0 z-20 min-w-[54px] border-b border-r border-[#325A96] bg-[#1E4178] px-2 py-2.5 text-center font-semibold">
                   Frec.
                 </th>
                 {monthDates.map((dt) => {
@@ -581,12 +581,12 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                       key={dt}
                       title={`Clic para completar todo el día ${day} (${WEEKDAY_INITIALS_ES[dowNum]})`}
                       className={cn(
-                        'sticky top-0 z-20 min-w-[34px] border-b border-r border-[#173D8A] p-0 text-center select-none',
+                        'sticky top-0 z-20 min-w-[34px] border-b border-r border-[#325A96] p-0 text-center select-none',
                         isToday
-                          ? 'bg-[#0D5BD9] text-white'
+                          ? 'bg-[#25589D] text-white'
                           : isWeekend
-                          ? 'bg-[#092359] text-blue-100'
-                          : 'bg-[#0B2C6F] text-white'
+                          ? 'bg-[#1A396B] text-blue-100'
+                          : 'bg-[#1E4178] text-white'
                       )}
                     >
                       <button
@@ -609,7 +609,7 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                     </th>
                   );
                 })}
-                <th className="sticky top-0 right-0 z-30 min-w-[96px] border-b border-l border-[#173D8A] bg-[#0B2C6F] px-2.5 py-2.5 text-right font-semibold">
+                <th className="sticky top-0 right-0 z-30 min-w-[96px] border-b border-l border-[#325A96] bg-[#1E4178] px-2.5 py-2.5 text-right font-semibold">
                   Cumpl.
                 </th>
               </tr>
@@ -624,14 +624,14 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                   >
                     <td className="sticky left-0 z-10 border-r border-[#DCE4F0] dark:border-slate-800 bg-white dark:bg-slate-900 group-hover:bg-[#F4F7FC] dark:group-hover:bg-slate-800/90 px-3.5 py-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-[#0F2347] dark:text-slate-100 truncate max-w-[170px]">
+                        <span className="font-semibold text-[#1B3861] dark:text-slate-100 truncate max-w-[170px]">
                           {program.name}
                         </span>
                         <button
                           type="button"
                           onClick={() => handleMarkRowMonth(program)}
                           title="Completar días pendientes hasta hoy para este programa"
-                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 rounded p-1 text-[#7E90AC] hover:bg-[#E9F1FE] hover:text-[#0D5BD9] dark:hover:bg-blue-950/60 dark:hover:text-blue-400 transition-opacity"
+                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 rounded p-1 text-[#7E90AC] hover:bg-[#E6EEF9] hover:text-[#25589D] dark:hover:bg-blue-950/60 dark:hover:text-blue-400 transition-opacity"
                         >
                           <CheckCheck className="h-3.5 w-3.5" />
                         </button>
@@ -670,7 +670,7 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                           key={dt}
                           className={cn(
                             'border-r border-[#E7EEF8] dark:border-slate-800 p-0.5 text-center relative',
-                            isToday ? 'bg-[#E9F1FE]/75 dark:bg-blue-950/30' : ''
+                            isToday ? 'bg-[#E6EEF9]/75 dark:bg-blue-950/30' : ''
                           )}
                         >
                           <button
@@ -702,13 +702,13 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                             className={cn(
                               'relative mx-auto flex h-7 w-7 items-center justify-center rounded-md transition-transform active:scale-95',
                               status === 'delivered'
-                                ? 'bg-[#0D5BD9] text-white hover:bg-[#0B4EC0]'
+                                ? 'bg-[#25589D] text-white hover:bg-[#1D4680]'
                                 : status === 'no_emission'
                                 ? 'bg-[#E2E8F0] text-[#465B7C] hover:bg-[#CBD5E1] dark:bg-slate-700 dark:text-slate-300'
                                 : program.isSpecial
-                                ? 'border border-dashed border-[#93B4EB] dark:border-blue-700 text-[#0D5BD9] hover:bg-[#E9F1FE] dark:hover:bg-blue-950/50'
+                                ? 'border border-dashed border-[#85AAD8] dark:border-blue-700 text-[#25589D] hover:bg-[#E6EEF9] dark:hover:bg-blue-950/50'
                                 : isFixedScheduledDay(program, dt)
-                                ? 'border border-[#DCE4F0] dark:border-slate-700 bg-white dark:bg-slate-950 hover:border-[#0D5BD9] dark:hover:border-blue-500'
+                                ? 'border border-[#DCE4F0] dark:border-slate-700 bg-white dark:bg-slate-950 hover:border-[#25589D] dark:hover:border-blue-500'
                                 : 'border border-[#DCE4F0] dark:border-slate-700'
                             )}
                           >
@@ -720,7 +720,7 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                             {hasNote && (
                               <span
                                 aria-hidden="true"
-                                className="absolute top-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-[#D64545] ring-1 ring-white dark:ring-slate-900"
+                                className="absolute top-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-[#B34242] ring-1 ring-white dark:ring-slate-900"
                               />
                             )}
                           </button>
@@ -733,10 +733,10 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                         className={cn(
                           'font-bold',
                           pct === 100
-                            ? 'text-[#0D5BD9] dark:text-blue-400'
+                            ? 'text-[#25589D] dark:text-blue-400'
                             : pct !== null && pct < 70
-                            ? 'text-[#C62828] dark:text-red-400'
-                            : 'text-[#0F2347] dark:text-slate-200'
+                            ? 'text-[#A33737] dark:text-red-400'
+                            : 'text-[#1B3861] dark:text-slate-200'
                         )}
                       >
                         {delivered}/{scheduled}
@@ -766,9 +766,9 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
 
       {/* Bulk Day Confirmation Dialog */}
       {confirmDayAction && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#05122E]/60 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2342]/60 p-4 backdrop-blur-xs">
           <div className="w-full max-w-sm rounded-2xl border border-[#DCE4F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xl">
-            <h3 className="font-display text-base font-bold text-[#0B224B] dark:text-slate-100">
+            <h3 className="font-display text-base font-bold text-[#153057] dark:text-slate-100">
               Completar entregas del día
             </h3>
             <p className="mt-2 text-sm text-[#3F5475] dark:text-slate-300">

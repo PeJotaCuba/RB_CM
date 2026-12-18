@@ -86,11 +86,11 @@ export const AppShell: React.FC<AppShellProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F7FC] text-[#0F2347] dark:bg-slate-950 dark:text-slate-100 flex flex-col lg:flex-row">
-      {/* Desktop Deep Navy Sidebar (>= 1024px) */}
+    <div className="min-h-screen bg-[#F4F7FC] text-[#1B3861] dark:bg-slate-950 dark:text-slate-100 flex flex-col lg:flex-row">
+      {/* Desktop Medium-Dark Blue Sidebar (>= 1024px) */}
       <aside
         className={cn(
-          'hidden lg:flex lg:flex-col lg:shrink-0 lg:sticky lg:top-0 lg:h-screen bg-gradient-to-b from-[#0A2C70] via-[#0B2A69] to-[#082052] text-white transition-[width] duration-200 border-r border-[#081C46]',
+          'hidden lg:flex lg:flex-col lg:shrink-0 lg:sticky lg:top-0 lg:h-screen bg-gradient-to-b from-[#244B86] via-[#1E4178] to-[#193766] text-white transition-[width] duration-200 border-r border-[#16315B]',
           collapsed ? 'lg:w-[78px]' : 'lg:w-[258px]'
         )}
       >
@@ -138,15 +138,15 @@ export const AppShell: React.FC<AppShellProps> = ({
                     'w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[13.5px] transition-all text-left',
                     collapsed ? 'justify-center px-0' : '',
                     isActive
-                      ? 'bg-gradient-to-r from-[#EEF4FF] to-[#D4E4FC] text-[#0A2B6E] font-bold shadow-sm'
-                      : 'text-blue-100/90 font-medium hover:bg-white/10 hover:text-white'
+                      ? 'bg-gradient-to-r from-[#ECF2FB] to-[#D2E1F6] text-[#1B3C6E] font-bold shadow-sm'
+                      : 'text-blue-50/95 font-medium hover:bg-white/12 hover:text-white'
                   )}
                 >
                   <ViewIcon
                     name={view.iconName}
                     className={cn(
                       'h-[18px] w-[18px] shrink-0',
-                      isActive ? 'text-[#0D5BD9]' : 'text-blue-200/80'
+                      isActive ? 'text-[#25589D]' : 'text-blue-100/85'
                     )}
                   />
                   {!collapsed && <span className="truncate">{view.label}</span>}
@@ -198,7 +198,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       </aside>
 
       {/* Mobile Top Bar (< 1024px) */}
-      <header className="lg:hidden sticky top-0 z-30 flex h-14 items-center justify-between gap-2 bg-[#0B2C6F] text-white px-3 shadow-sm">
+      <header className="lg:hidden sticky top-0 z-30 flex h-14 items-center justify-between gap-2 bg-[#1E4178] text-white px-3 shadow-sm">
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
@@ -235,11 +235,11 @@ export const AppShell: React.FC<AppShellProps> = ({
       {mobileDrawerOpen && (
         <div className="lg:hidden fixed inset-0 z-50 flex">
           <div
-            className="fixed inset-0 bg-[#05122E]/65 backdrop-blur-xs"
+            className="fixed inset-0 bg-[#0F2342]/55 backdrop-blur-xs"
             onClick={() => setMobileDrawerOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative z-10 flex w-[288px] max-w-[85vw] flex-col bg-gradient-to-b from-[#0A2C70] to-[#082052] text-white h-full border-r border-[#081C46] shadow-2xl">
+          <aside className="relative z-10 flex w-[288px] max-w-[85vw] flex-col bg-gradient-to-b from-[#244B86] to-[#193766] text-white h-full border-r border-[#16315B] shadow-2xl">
             <div className="flex h-16 items-center justify-between border-b border-white/10 px-4">
               <div className="flex items-center gap-2.5 min-w-0">
                 <RadioBayamoBrandMark className="h-6 w-7 text-white" accentRed />
@@ -272,15 +272,15 @@ export const AppShell: React.FC<AppShellProps> = ({
                     className={cn(
                       'w-full flex items-center gap-3 rounded-xl px-3.5 min-h-[46px] text-sm transition-colors text-left',
                       isActive
-                        ? 'bg-gradient-to-r from-[#EEF4FF] to-[#D4E4FC] text-[#0A2B6E] font-bold'
-                        : 'text-blue-100/90 font-medium hover:bg-white/10 hover:text-white'
+                        ? 'bg-gradient-to-r from-[#ECF2FB] to-[#D2E1F6] text-[#1B3C6E] font-bold'
+                        : 'text-blue-50/95 font-medium hover:bg-white/12 hover:text-white'
                     )}
                   >
                     <ViewIcon
                       name={view.iconName}
                       className={cn(
                         'h-5 w-5 shrink-0',
-                        isActive ? 'text-[#0D5BD9]' : 'text-blue-200/80'
+                        isActive ? 'text-[#25589D]' : 'text-blue-100/85'
                       )}
                     />
                     <span className="truncate">{view.label}</span>

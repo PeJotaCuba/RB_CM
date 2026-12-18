@@ -6,14 +6,14 @@
     --rb-canvas: #F4F7FC;
     --rb-surface: #FFFFFF;
     --rb-border: #DCE4F0;
-    --rb-navy: #0B2C6F;
-    --rb-navy-deep: #082052;
-    --rb-blue: #0D5BD9;
-    --rb-blue-soft: #E9F1FE;
-    --rb-red: #C62828;
-    --rb-red-soft: #FDECEC;
-    --rb-ink: #0F2347;
-    --rb-muted: #556987;
+    --rb-navy: #1E4178;
+    --rb-navy-deep: #193766;
+    --rb-blue: #25589D;
+    --rb-blue-soft: #E6EEF9;
+    --rb-red: #A33737;
+    --rb-red-soft: #FBECEC;
+    --rb-ink: #1B3861;
+    --rb-muted: #5B708F;
     font-family: "Public Sans", system-ui, -apple-system, sans-serif;
   }
 
@@ -38,8 +38,8 @@
 .cell-hatched {
   background-image: repeating-linear-gradient(
     -45deg,
-    rgba(13, 91, 217, 0.06),
-    rgba(13, 91, 217, 0.06) 3px,
+    rgba(37, 88, 157, 0.06),
+    rgba(37, 88, 157, 0.06) 3px,
     transparent 3px,
     transparent 7px
   );

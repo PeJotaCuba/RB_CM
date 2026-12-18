@@ -260,7 +260,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
         actions={
           <>
             <RBButton variant="secondary" size="md" onClick={handleRestoreDefaults}>
-              <RotateCcw className="h-3.5 w-3.5 text-[#0D5BD9]" />
+              <RotateCcw className="h-3.5 w-3.5 text-[#25589D]" />
               Completar catálogo base
             </RBButton>
             <RBButton variant="primary" size="md" onClick={openCreateModal}>
@@ -341,7 +341,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                         disabled={index === 0}
                         onClick={() => handleMove(prog, 'up')}
                         aria-label={`Subir ${prog.name}`}
-                        className="rounded-lg p-1.5 text-[#7E90AC] hover:bg-[#E9F1FE] hover:text-[#0D5BD9] disabled:opacity-25 dark:hover:bg-slate-800 dark:hover:text-blue-400"
+                        className="rounded-lg p-1.5 text-[#7E90AC] hover:bg-[#E6EEF9] hover:text-[#25589D] disabled:opacity-25 dark:hover:bg-slate-800 dark:hover:text-blue-400"
                       >
                         <ArrowUp className="h-3.5 w-3.5" />
                       </button>
@@ -350,21 +350,21 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                         disabled={index === filteredPrograms.length - 1}
                         onClick={() => handleMove(prog, 'down')}
                         aria-label={`Bajar ${prog.name}`}
-                        className="rounded-lg p-1.5 text-[#7E90AC] hover:bg-[#E9F1FE] hover:text-[#0D5BD9] disabled:opacity-25 dark:hover:bg-slate-800 dark:hover:text-blue-400"
+                        className="rounded-lg p-1.5 text-[#7E90AC] hover:bg-[#E6EEF9] hover:text-[#25589D] disabled:opacity-25 dark:hover:bg-slate-800 dark:hover:text-blue-400"
                       >
                         <ArrowDown className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   </td>
                   <td className="py-2.5 px-4">
-                    <p className="font-semibold text-[#0F2347] dark:text-slate-100">{prog.name}</p>
+                    <p className="font-semibold text-[#1B3861] dark:text-slate-100">{prog.name}</p>
                     {prog.notes && (
                       <p className="text-xs text-[#556987] dark:text-slate-400 truncate max-w-xs">
                         {prog.notes}
                       </p>
                     )}
                   </td>
-                  <td className="py-2.5 px-3 font-mono text-xs font-semibold text-[#0B2C6F] dark:text-blue-300">
+                  <td className="py-2.5 px-3 font-mono text-xs font-semibold text-[#1E4178] dark:text-blue-300">
                     {getFrequencyLabel(prog)}
                   </td>
                   <td className="py-2.5 px-3 hidden sm:table-cell text-xs text-[#556987] dark:text-slate-400">
@@ -374,7 +374,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                     <span
                       className={
                         prog.active
-                          ? 'text-[#0D5BD9] dark:text-blue-400'
+                          ? 'text-[#25589D] dark:text-blue-400'
                           : 'text-[#7E90AC] dark:text-slate-400'
                       }
                     >
@@ -387,7 +387,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                         type="button"
                         onClick={() => openEditModal(prog)}
                         title="Editar programa"
-                        className="flex h-9 w-9 items-center justify-center rounded-lg text-[#556987] hover:bg-[#E9F1FE] hover:text-[#0D5BD9] dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-400"
+                        className="flex h-9 w-9 items-center justify-center rounded-lg text-[#556987] hover:bg-[#E6EEF9] hover:text-[#25589D] dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-400"
                       >
                         <Edit3 className="h-4 w-4" />
                       </button>
@@ -395,7 +395,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                         type="button"
                         onClick={() => handleToggleActive(prog)}
                         title={prog.active ? 'Archivar programa' : 'Reactivar programa'}
-                        className="flex h-9 w-9 items-center justify-center rounded-lg text-[#556987] hover:bg-[#E9F1FE] hover:text-[#0B2C6F] dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-300"
+                        className="flex h-9 w-9 items-center justify-center rounded-lg text-[#556987] hover:bg-[#E6EEF9] hover:text-[#1E4178] dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-300"
                       >
                         {prog.active ? (
                           <Archive className="h-4 w-4" />
@@ -407,7 +407,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                         type="button"
                         onClick={() => setDeleteTarget(prog)}
                         title="Eliminar definitivamente"
-                        className="flex h-9 w-9 items-center justify-center rounded-lg text-[#7E90AC] hover:bg-[#FDECEC] hover:text-[#C62828] dark:hover:bg-red-950/50 dark:hover:text-red-400"
+                        className="flex h-9 w-9 items-center justify-center rounded-lg text-[#7E90AC] hover:bg-[#FBECEC] hover:text-[#A33737] dark:hover:bg-red-950/50 dark:hover:text-red-400"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -429,10 +429,10 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
 
       {/* Create / Edit Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#05122E]/60 p-0 sm:p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0F2342]/55 p-0 sm:p-4 backdrop-blur-xs">
           <div className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#DCE4F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-2xl">
             <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#E9EFF8] dark:border-slate-800">
-              <h3 className="font-display text-base font-bold text-[#0B224B] dark:text-slate-100">
+              <h3 className="font-display text-base font-bold text-[#153057] dark:text-slate-100">
                 {editingProgram ? 'Editar programa' : 'Nuevo programa'}
               </h3>
               <button
@@ -446,7 +446,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
 
             <form onSubmit={handleSaveProgram} className="mt-4 space-y-4">
               {formError && (
-                <p className="rounded-xl border border-[#F2C6C6] bg-[#FDECEC] px-3 py-2 text-xs font-semibold text-[#C62828] dark:border-red-900 dark:bg-red-950/50 dark:text-red-300">
+                <p className="rounded-xl border border-[#E5BEBE] bg-[#FBECEC] px-3 py-2 text-xs font-semibold text-[#A33737] dark:border-red-900 dark:bg-red-950/50 dark:text-red-300">
                   {formError}
                 </p>
               )}
@@ -454,7 +454,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
               <div>
                 <label
                   htmlFor="prog-name"
-                  className="block text-xs font-semibold text-[#0F2347] dark:text-slate-300"
+                  className="block text-xs font-semibold text-[#1B3861] dark:text-slate-300"
                 >
                   Nombre del programa *
                 </label>
@@ -469,7 +469,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
               </div>
 
               <div>
-                <span className="block text-xs font-semibold text-[#0F2347] dark:text-slate-300 mb-2">
+                <span className="block text-xs font-semibold text-[#1B3861] dark:text-slate-300 mb-2">
                   Frecuencia de emisión
                 </span>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -483,7 +483,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                         className={cn(
                           'rounded-xl border px-2.5 py-2 text-left transition-colors',
                           selected
-                            ? 'border-[#0D5BD9] bg-[#E9F1FE] text-[#0B2C6F] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-200'
+                            ? 'border-[#25589D] bg-[#E6EEF9] text-[#1E4178] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-200'
                             : 'border-[#DCE4F0] dark:border-slate-800 hover:bg-[#F8FAFD] dark:hover:bg-slate-800/60'
                         )}
                       >
@@ -499,7 +499,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
 
               {frequencyType === 'CUSTOM' && (
                 <div>
-                  <span className="block text-xs font-semibold text-[#0F2347] dark:text-slate-300 mb-2">
+                  <span className="block text-xs font-semibold text-[#1B3861] dark:text-slate-300 mb-2">
                     Selecciona los días específicos
                   </span>
                   <div className="grid grid-cols-7 gap-1.5">
@@ -514,7 +514,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                           className={cn(
                             'h-10 rounded-xl border text-xs font-bold transition-colors',
                             checked
-                              ? 'border-[#0D5BD9] bg-[#0D5BD9] text-white'
+                              ? 'border-[#25589D] bg-[#25589D] text-white'
                               : 'border-[#CBD7EA] dark:border-slate-700 text-[#3F5475] dark:text-slate-300'
                           )}
                         >
@@ -530,7 +530,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                 <div>
                   <label
                     htmlFor="prog-time"
-                    className="block text-xs font-semibold text-[#0F2347] dark:text-slate-300"
+                    className="block text-xs font-semibold text-[#1B3861] dark:text-slate-300"
                   >
                     Horario de emisión (opcional)
                   </label>
@@ -546,7 +546,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                 <div>
                   <label
                     htmlFor="prog-resp"
-                    className="block text-xs font-semibold text-[#0F2347] dark:text-slate-300"
+                    className="block text-xs font-semibold text-[#1B3861] dark:text-slate-300"
                   >
                     Musicalizador / Productor
                   </label>
@@ -564,7 +564,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
               <div>
                 <label
                   htmlFor="prog-notes"
-                  className="block text-xs font-semibold text-[#0F2347] dark:text-slate-300"
+                  className="block text-xs font-semibold text-[#1B3861] dark:text-slate-300"
                 >
                   Observaciones (opcional)
                 </label>
@@ -574,16 +574,16 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Notas sobre el formato o entrega..."
-                  className="mt-1.5 w-full rounded-xl border border-[#CBD7EA] dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-[#0F2347] dark:text-slate-100 focus:border-[#0D5BD9] focus:outline-none"
+                  className="mt-1.5 w-full rounded-xl border border-[#CBD7EA] dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-[#1B3861] dark:text-slate-100 focus:border-[#25589D] focus:outline-none"
                 />
               </div>
 
-              <label className="flex items-center gap-2.5 text-sm text-[#0F2347] dark:text-slate-300 cursor-pointer">
+              <label className="flex items-center gap-2.5 text-sm text-[#1B3861] dark:text-slate-300 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={active}
                   onChange={(e) => setActive(e.target.checked)}
-                  className="h-4 w-4 rounded border-[#CBD7EA] text-[#0D5BD9] focus:ring-[#0D5BD9]"
+                  className="h-4 w-4 rounded border-[#CBD7EA] text-[#25589D] focus:ring-[#25589D]"
                 />
                 <span>Programa activo en la programación actual</span>
               </label>
@@ -603,9 +603,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
 
       {/* Delete Confirmation Dialog */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#05122E]/60 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2342]/55 p-4 backdrop-blur-xs">
           <div className="w-full max-w-sm rounded-2xl border border-[#DCE4F0] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xl">
-            <h3 className="font-display text-base font-bold text-[#0B224B] dark:text-slate-100">
+            <h3 className="font-display text-base font-bold text-[#153057] dark:text-slate-100">
               Eliminar programa
             </h3>
             <p className="mt-2 text-sm text-[#3F5475] dark:text-slate-300">

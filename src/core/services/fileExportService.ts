@@ -378,6 +378,56 @@ export async function saveToDefaultDirectory(
   }
 }
 
+export type SilentDirectorySaveReason =
+  | 'ok'
+  | 'unconfigured'
+  | 'needs_permission'
+  | 'write_error';
+
+export async function saveToDefaultDirectorySilent(
+  filename: string,
+  blob: Blob
+): Promise<{
+  success: boolean;
+  reason: SilentDirectorySaveReason;
+  folderName?: string;
+  error?: string;
+}> {
+  const handle = await getSetting<FileSystemDirectoryHandle | null>(DIR_HANDLE_KEY, null);
+  if (!handle) {
+    return { success: false, reason: 'unconfigured' };
+  }
+
+  try {
+    const extHandle = handle as DirectoryHandleWithExtensions;
+    if (typeof extHandle.queryPermission === 'function') {
+      const permission = await extHandle.queryPermission({ mode: 'readwrite' });
+      if (permission !== 'granted') {
+        return {
+          success: false,
+          reason: 'needs_permission',
+          folderName: handle.name,
+          error: 'Permiso pendiente para escribir en la carpeta.',
+        };
+      }
+    }
+
+    const fileHandle = await handle.getFileHandle(filename, { create: true });
+    const writable = await fileHandle.createWritable();
+    await writable.write(blob);
+    await writable.close();
+    return { success: true, reason: 'ok', folderName: handle.name };
+  } catch (err) {
+    const errorObj = err as Error;
+    return {
+      success: false,
+      reason: 'write_error',
+      folderName: handle.name,
+      error: errorObj?.message || 'No se pudo sobrescribir el archivo en la carpeta.',
+    };
+  }
+}
+
 export async function saveWithFilePicker(
   filename: string,
   blob: Blob,

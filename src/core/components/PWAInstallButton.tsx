@@ -20,7 +20,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   if (isInstalled) {
     if (!showStatusWhenUnavailable) return null;
     return (
-      <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#0D5BD9] dark:text-blue-400">
+      <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#25589D] dark:text-blue-400">
         <Check className="h-4 w-4" />
         <span>Aplicación instalada en este dispositivo</span>
       </div>
@@ -36,8 +36,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         className={cn(
           'inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-colors whitespace-nowrap shrink-0',
           onDarkSidebar
-            ? 'bg-white text-[#0B2C6F] hover:bg-blue-50'
-            : 'bg-[#0D5BD9] text-white hover:bg-[#0B4EC0]',
+            ? 'bg-white text-[#193766] hover:bg-blue-50'
+            : 'bg-[#25589D] text-white hover:bg-[#1D4680]',
           compact ? 'h-10 w-10 p-0' : 'px-3.5 py-2 text-xs w-full'
         )}
       >
@@ -58,7 +58,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             'inline-flex items-center justify-center gap-2 rounded-xl border font-semibold transition-colors whitespace-nowrap shrink-0',
             onDarkSidebar
               ? 'border-white/20 bg-white/10 text-white hover:bg-white/20'
-              : 'border-[#CBD7EA] text-[#0F2347] hover:bg-[#F4F7FC] dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800',
+              : 'border-[#CBD7EA] text-[#1B3861] hover:bg-[#F4F7FC] dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800',
             compact ? 'h-10 w-10 p-0' : 'px-3.5 py-2 text-xs w-full'
           )}
         >
@@ -67,10 +67,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         </button>
 
         {showIOSGuide && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#05122E]/65 p-4 backdrop-blur-xs text-[#0F2347]">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2342]/55 p-4 backdrop-blur-xs text-[#1B3861]">
             <div className="w-full max-w-sm rounded-2xl border border-[#DCE4F0] bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
               <div className="flex items-start justify-between gap-3">
-                <h3 className="font-display text-base font-bold text-[#0B224B] dark:text-slate-100">
+                <h3 className="font-display text-base font-bold text-[#153057] dark:text-slate-100">
                   Instalar RB Control Musical en iOS
                 </h3>
                 <button
@@ -81,7 +81,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                   <X className="h-4 w-4" />
                 </button>
               </div>
-              <ol className="mt-3 space-y-2 text-sm text-[#465B7C] dark:text-slate-300">
+              <ol className="mt-3 space-y-2 text-sm text-[#4B6182] dark:text-slate-300">
                 <li>1. Toca el botón <strong>Compartir</strong> en la barra de Safari.</li>
                 <li>2. Desliza hacia abajo y selecciona <strong>Agregar a inicio</strong>.</li>
                 <li>3. Confirma con <strong>Agregar</strong> para usarla sin conexión.</li>
@@ -89,7 +89,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="mt-5 w-full rounded-xl bg-[#0D5BD9] py-2.5 text-sm font-semibold text-white hover:bg-[#0B4EC0] transition-colors"
+                className="mt-5 w-full rounded-xl bg-[#25589D] py-2.5 text-sm font-semibold text-white hover:bg-[#1D4680] transition-colors"
               >
                 Entendido
               </button>

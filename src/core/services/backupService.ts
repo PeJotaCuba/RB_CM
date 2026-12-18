@@ -7,6 +7,8 @@ import type {
   ThemePreference,
 } from '../types';
 
+export const AUTO_BACKUP_FILENAME = 'Respaldo_Automatico_RB_Control.json';
+
 export function buildBackupFilename(): string {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -15,7 +17,7 @@ export function buildBackupFilename(): string {
   return `Respaldo_RB_Control_${datePart}_${timePart}.json`;
 }
 
-export async function createFullBackupPayload(): Promise<{
+export async function createFullBackupPayload(customFilename?: string): Promise<{
   filename: string;
   blob: Blob;
   payload: RadioControlBackup;
@@ -44,7 +46,7 @@ export async function createFullBackupPayload(): Promise<{
   const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
 
   return {
-    filename: buildBackupFilename(),
+    filename: customFilename || buildBackupFilename(),
     blob,
     payload,
   };

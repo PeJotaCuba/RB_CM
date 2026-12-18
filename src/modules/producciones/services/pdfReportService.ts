@@ -64,11 +64,11 @@ export function generateProductionsPdfBlob(options: PdfReportOptions): Blob {
     timeStyle: 'short',
   });
 
-  // Top Header Band - Radio Bayamo Deep Navy
-  doc.setFillColor(11, 44, 111);
+  // Top Header Band - Radio Bayamo Medium-Dark Blue
+  doc.setFillColor(30, 65, 120);
   doc.rect(0, 0, pageWidth, 30, 'F');
-  // Subtle red accent bar on top header bottom edge
-  doc.setFillColor(198, 40, 40);
+  // Subtle medium-deep red accent bar on top header bottom edge
+  doc.setFillColor(163, 55, 55);
   doc.rect(0, 29.2, pageWidth, 0.8, 'F');
 
   doc.setTextColor(255, 255, 255);
@@ -122,13 +122,13 @@ export function generateProductionsPdfBlob(options: PdfReportOptions): Blob {
       label: 'PROGRAMADAS AL CORTE',
       value: String(analytics.totals.scheduled),
       sub: `De ${analytics.totals.fullPeriodScheduled} del período`,
-      color: [15, 35, 71] as [number, number, number],
+      color: [27, 56, 97] as [number, number, number],
     },
     {
       label: 'ENTREGADAS',
       value: String(analytics.totals.delivered),
       sub: `${analytics.totals.compliancePct.toFixed(1)}% cumplimiento`,
-      color: [13, 91, 217] as [number, number, number],
+      color: [37, 88, 157] as [number, number, number],
     },
     {
       label: 'PENDIENTES',
@@ -137,13 +137,13 @@ export function generateProductionsPdfBlob(options: PdfReportOptions): Blob {
         analytics.totals.noEmission > 0
           ? `${analytics.totals.noEmission} sin emisión`
           : 'Al corte evaluado',
-      color: [198, 40, 40] as [number, number, number],
+      color: [163, 55, 55] as [number, number, number],
     },
     {
       label: 'PROGRAMAS AL 100%',
       value: `${analytics.totals.programs100Count}`,
       sub: `${analytics.totals.programsWithDelayCount} con atrasos`,
-      color: [11, 44, 111] as [number, number, number],
+      color: [30, 65, 120] as [number, number, number],
     },
   ];
 
@@ -193,7 +193,7 @@ export function generateProductionsPdfBlob(options: PdfReportOptions): Blob {
       lineWidth: 0.2,
     },
     headStyles: {
-      fillColor: [11, 44, 111],
+      fillColor: [30, 65, 120],
       textColor: [255, 255, 255],
       fontStyle: 'bold',
       fontSize: 8,
@@ -211,11 +211,11 @@ export function generateProductionsPdfBlob(options: PdfReportOptions): Blob {
       if (data.section === 'body' && data.column.index === 6) {
         const text = String(data.cell.raw || '');
         if (text === '100.0%') {
-          data.cell.styles.textColor = [13, 91, 217];
+          data.cell.styles.textColor = [37, 88, 157];
         } else if (text !== 'N/A') {
           const val = parseFloat(text);
           if (!Number.isNaN(val) && val < 70) {
-            data.cell.styles.textColor = [198, 40, 40];
+            data.cell.styles.textColor = [163, 55, 55];
           }
         }
       }
@@ -259,7 +259,7 @@ export function generateProductionsPdfBlob(options: PdfReportOptions): Blob {
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(12);
-    doc.setTextColor(11, 44, 111);
+    doc.setTextColor(30, 65, 120);
     doc.text(
       `${stationName} · Radio Bayamo — Matriz Mensual de Entregas (${MONTH_NAMES_ES[month - 1]} ${year})`,
       10,
@@ -323,10 +323,10 @@ export function generateProductionsPdfBlob(options: PdfReportOptions): Blob {
         cellPadding: 1.0,
         lineColor: [220, 228, 240],
         lineWidth: 0.15,
-        textColor: [15, 35, 71],
+        textColor: [27, 56, 97],
       },
       headStyles: {
-        fillColor: [11, 44, 111],
+        fillColor: [30, 65, 120],
         textColor: [255, 255, 255],
         fontSize: 6,
         halign: 'center',
@@ -336,12 +336,12 @@ export function generateProductionsPdfBlob(options: PdfReportOptions): Blob {
         if (data.section === 'body' && data.column.index >= 2 && data.column.index < dates.length + 2) {
           const val = String(data.cell.raw || '');
           if (val === 'OK') {
-            data.cell.styles.fillColor = [233, 241, 254];
-            data.cell.styles.textColor = [13, 91, 217];
+            data.cell.styles.fillColor = [230, 238, 249];
+            data.cell.styles.textColor = [37, 88, 157];
             data.cell.styles.fontStyle = 'bold';
           } else if (val === 'P') {
-            data.cell.styles.fillColor = [253, 236, 236];
-            data.cell.styles.textColor = [198, 40, 40];
+            data.cell.styles.fillColor = [251, 236, 236];
+            data.cell.styles.textColor = [163, 55, 55];
           } else if (val === 'N/E') {
             data.cell.styles.fillColor = [226, 232, 240];
             data.cell.styles.textColor = [71, 85, 105];

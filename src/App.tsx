@@ -7,9 +7,14 @@ import {
 } from './core/components/FolderSetupGate';
 import { ToastProvider, useToast } from './core/components/ToastProvider';
 import { RadioBayamoBrandMark } from './core/components/ui';
-import { db, setSetting } from './core/db/database';
+import { db, getSetting, setSetting } from './core/db/database';
 import { ensureInitialSeed } from './core/db/seed';
+import { useAutoBackup } from './core/hooks/useAutoBackup';
 import { useTheme } from './core/hooks/useTheme';
+import {
+  runAutoBackupNow,
+  type AutoBackupStateStatus,
+} from './core/services/autoBackupService';
 import { createFullBackupPayload, markBackupCompleted } from './core/services/backupService';
 import {
   getDirectoryStatus,
@@ -44,13 +49,25 @@ function RadioControlWorkspace() {
   const [showFolderGate, setShowFolderGate] = useState(false);
   const [activeView, setActiveView] = useState<ViewId>('dashboard');
 
+  useAutoBackup(ready);
+
   useEffect(() => {
     let mounted = true;
     Promise.all([ensureInitialSeed(), getDirectoryStatus()])
-      .then(([, dirStatus]) => {
+      .then(async ([, dirStatus]) => {
         if (!mounted) return;
         setInitialDirStatus(dirStatus);
         setShowFolderGate(shouldRequireFolderGate(dirStatus));
+
+        if (dirStatus.state === 'valid') {
+          const [lastAuto, lastMod] = await Promise.all([
+            getSetting<string | null>('lastAutoBackupAt', null),
+            getSetting<string | null>('lastModifiedAt', null),
+          ]);
+          if (!lastAuto || (lastMod && lastMod > lastAuto)) {
+            void runAutoBackupNow();
+          }
+        }
       })
       .catch((err) => {
         console.error('Error inicializando almacenamiento local:', err);
@@ -76,6 +93,11 @@ function RadioControlWorkspace() {
     (settingsMap.get('stationName') as string | undefined) || 'RB Control Musical';
   const lastBackupAt = (settingsMap.get('lastBackupAt') as string | undefined) || null;
   const lastModifiedAt = (settingsMap.get('lastModifiedAt') as string | undefined) || null;
+  const autoBackupEnabled = settingsMap.get('autoBackupEnabled') !== false;
+  const lastAutoBackupAt = (settingsMap.get('lastAutoBackupAt') as string | undefined) || null;
+  const autoBackupStatus =
+    (settingsMap.get('autoBackupStatus') as AutoBackupStateStatus | undefined) || 'idle';
+  const autoBackupError = (settingsMap.get('autoBackupError') as string | undefined) || null;
 
   const isDark =
     theme === 'dark' ||
@@ -111,6 +133,7 @@ function RadioControlWorkspace() {
     setInitialDirStatus(updatedStatus);
     setShowFolderGate(false);
     if (updatedStatus.state === 'valid' && updatedStatus.folderName) {
+      void runAutoBackupNow();
       showToast({
         title: 'Carpeta lista',
         description: `Los PDFs y respaldos JSON se guardarán en "${updatedStatus.folderName}".`,
@@ -125,14 +148,14 @@ function RadioControlWorkspace() {
     return (
       <div className="min-h-screen bg-[#F4F7FC] dark:bg-slate-950 flex items-center justify-center p-6">
         <div className="text-center space-y-3">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0B2C6F] text-white shadow-md">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#1E4178] text-white shadow-md">
             <RadioBayamoBrandMark className="h-7 w-8" accentRed />
           </div>
           <div>
-            <p className="font-display text-sm font-bold text-[#0B224B] dark:text-slate-100">
+            <p className="font-display text-sm font-bold text-[#153057] dark:text-slate-100">
               RB Control Musical
             </p>
-            <p className="text-xs text-[#556987] dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-[#5B708F] dark:text-slate-400 mt-0.5">
               Cargando programación de Radio Bayamo...
             </p>
           </div>
@@ -168,6 +191,10 @@ function RadioControlWorkspace() {
         onThemeChange={setTheme}
         lastBackupAt={lastBackupAt}
         lastModifiedAt={lastModifiedAt}
+        autoBackupEnabled={autoBackupEnabled}
+        lastAutoBackupAt={lastAutoBackupAt}
+        autoBackupStatus={autoBackupStatus}
+        autoBackupError={autoBackupError}
         programs={programs}
         deliveries={deliveries}
         onNavigate={setActiveView}

@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
   <defs>
     <linearGradient id="rb_bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#082052" />
-      <stop offset="100%" stop-color="#0E3B8C" />
+      <stop offset="0%" stop-color="#193766" />
+      <stop offset="100%" stop-color="#244B86" />
     </linearGradient>
   </defs>
   <rect width="512" height="512" rx="112" fill="url(#rb_bg)" />
@@ -10,5 +10,5 @@
   <rect x="188" y="168" width="32" height="176" rx="16" fill="#FFFFFF" />
   <rect x="244" y="118" width="32" height="276" rx="16" fill="#FFFFFF" />
   <rect x="300" y="176" width="32" height="160" rx="16" fill="#FFFFFF" />
-  <rect x="356" y="224" width="32" height="64" rx="16" fill="#E14949" />
+  <rect x="356" y="224" width="32" height="64" rx="16" fill="#B34242" />
 </svg>

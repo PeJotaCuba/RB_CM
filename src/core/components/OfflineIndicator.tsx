@@ -23,8 +23,8 @@ export const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({
       className={cn(
         'inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0',
         darkSurface
-          ? 'w-full border border-red-400/40 bg-red-500/20 text-red-100'
-          : 'border border-[#F2C6C6] bg-[#FDECEC] text-[#C62828] dark:border-red-900/70 dark:bg-red-950/50 dark:text-red-300'
+          ? 'w-full border border-red-300/40 bg-red-400/20 text-red-50'
+          : 'border border-[#E5BEBE] bg-[#FBECEC] text-[#A33737] dark:border-red-900/70 dark:bg-red-950/50 dark:text-red-300'
       )}
     >
       <WifiOff className="h-3.5 w-3.5 shrink-0" />
