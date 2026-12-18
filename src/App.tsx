@@ -16,11 +16,9 @@ import {
   runAutoBackupNow,
   type AutoBackupStateStatus,
 } from './core/services/autoBackupService';
-import { createFullBackupPayload, markBackupCompleted } from './core/services/backupService';
 import {
   getDirectoryStatus,
   hasLocalFallbackAcknowledged,
-  smartExportFile,
   type DirectoryStatus,
 } from './core/services/fileExportService';
 import {
@@ -28,8 +26,13 @@ import {
   markOnboardingCompleted,
 } from './core/services/onboardingService';
 import type { ViewId } from './core/types';
+import { MondayPendingReportModal } from './modules/producciones/components/MondayPendingReportModal';
 import { OnboardingGuideModal } from './modules/producciones/components/OnboardingGuideModal';
 import { ProduccionesModule } from './modules/producciones/ProduccionesModule';
+import {
+  markMondayReportAcknowledged,
+  shouldAutoShowMondayPendingReport,
+} from './modules/producciones/services/mondayReportService';
 import { formatFullDateEs, getTodayKey } from './modules/producciones/utils/scheduleUtils';
 
 function shouldRequireFolderGate(status: DirectoryStatus): boolean {
@@ -54,17 +57,29 @@ function RadioControlWorkspace() {
   const [initialDirStatus, setInitialDirStatus] = useState<DirectoryStatus | null>(null);
   const [showFolderGate, setShowFolderGate] = useState(false);
   const [showOnboardingGuide, setShowOnboardingGuide] = useState(false);
+  const [mondayReportState, setMondayReportState] = useState<{ open: boolean; isAuto: boolean }>({
+    open: false,
+    isAuto: false,
+  });
   const [activeView, setActiveView] = useState<ViewId>('dashboard');
 
   useAutoBackup(ready);
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([ensureInitialSeed(), getDirectoryStatus(), hasCompletedOnboarding()])
-      .then(async ([, dirStatus, onboardingDone]) => {
+    Promise.all([
+      ensureInitialSeed(),
+      getDirectoryStatus(),
+      hasCompletedOnboarding(),
+      shouldAutoShowMondayPendingReport(),
+    ])
+      .then(async ([, dirStatus, onboardingDone, shouldShowMonday]) => {
         if (!mounted) return;
         setInitialDirStatus(dirStatus);
         setShowFolderGate(shouldRequireFolderGate(dirStatus));
+        if (shouldShowMonday) {
+          setMondayReportState({ open: true, isAuto: true });
+        }
         setShowOnboardingGuide(!onboardingDone);
 
         if (dirStatus.state === 'valid') {
@@ -87,6 +102,22 @@ function RadioControlWorkspace() {
       mounted = false;
     };
   }, []);
+
+  // Also check periodically in case the app stays open across Monday 09:00 a.m.
+  useEffect(() => {
+    if (!ready || showFolderGate) return;
+    const checkMondayTrigger = async () => {
+      if (mondayReportState.open) return;
+      const shouldShow = await shouldAutoShowMondayPendingReport();
+      if (shouldShow) {
+        setMondayReportState({ open: true, isAuto: true });
+      }
+    };
+    const interval = setInterval(() => {
+      void checkMondayTrigger();
+    }, 30000);
+    return () => clearInterval(interval);
+  }, [ready, showFolderGate, mondayReportState.open]);
 
   const programs = useLiveQuery(
     () => db.programs.orderBy('orderIndex').toArray(),
@@ -115,26 +146,6 @@ function RadioControlWorkspace() {
 
   const handleStationNameChange = async (nextName: string) => {
     await setSetting('stationName', nextName);
-  };
-
-  const handleQuickBackup = async () => {
-    const { filename, blob } = await createFullBackupPayload();
-    const res = await smartExportFile({
-      filename,
-      blob,
-      mimeType: 'application/json',
-      description: 'Respaldo RB Control Musical (.json)',
-      extensions: ['.json'],
-      mode: 'auto',
-    });
-    if (res.success) {
-      await markBackupCompleted();
-      showToast({
-        title: 'Respaldo completado',
-        description: res.message,
-        variant: 'success',
-      });
-    }
   };
 
   const handleFolderGateComplete = (updatedStatus: DirectoryStatus) => {
@@ -187,6 +198,13 @@ function RadioControlWorkspace() {
     void markOnboardingCompleted();
   };
 
+  const handleAcceptMondayReport = (prevWeekStart: string) => {
+    if (mondayReportState.isAuto) {
+      void markMondayReportAcknowledged(prevWeekStart);
+    }
+    setMondayReportState({ open: false, isAuto: false });
+  };
+
   return (
     <>
       <AppShell
@@ -212,18 +230,29 @@ function RadioControlWorkspace() {
           programs={programs}
           deliveries={deliveries}
           onNavigate={setActiveView}
-          onQuickBackup={handleQuickBackup}
           onReplayWelcomeTour={() => setShowOnboardingGuide(true)}
+          onOpenMondayReport={() => setMondayReportState({ open: true, isAuto: false })}
         />
       </AppShell>
 
       <OnboardingGuideModal
-        open={showOnboardingGuide}
+        open={showOnboardingGuide && !mondayReportState.open}
         stationName={stationName}
         onComplete={handleCompleteOnboarding}
       />
 
-      <FirstHoverGuideOverlay active={ready && !showFolderGate && !showOnboardingGuide} />
+      <MondayPendingReportModal
+        open={mondayReportState.open}
+        isAutoScheduled={mondayReportState.isAuto}
+        stationName={stationName}
+        programs={programs}
+        deliveries={deliveries}
+        onAccept={handleAcceptMondayReport}
+      />
+
+      <FirstHoverGuideOverlay
+        active={ready && !showFolderGate && !showOnboardingGuide && !mondayReportState.open}
+      />
     </>
   );
 }

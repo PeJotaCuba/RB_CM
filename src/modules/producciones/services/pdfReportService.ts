@@ -2,6 +2,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { DeliveryRecord } from '../../../core/types';
 import {
+  computeProgramDeliveryDates,
   enumerateDates,
   formatFullDateEs,
   formatHumanDateEs,
@@ -13,6 +14,8 @@ import {
   type PeriodAnalyticsResult,
 } from '../utils/scheduleUtils';
 
+export type PdfReportFilterMode = 'complete' | 'pending_only';
+
 export interface PdfReportOptions {
   stationName: string;
   reportTitle: string;
@@ -23,9 +26,13 @@ export interface PdfReportOptions {
   includeSignature: boolean;
   year: number;
   month: number;
+  reportFilterMode?: PdfReportFilterMode;
 }
 
-export function buildPdfFilename(scopeLabel: string): string {
+export function buildPdfFilename(
+  scopeLabel: string,
+  filterMode: PdfReportFilterMode = 'complete'
+): string {
   const safe = scopeLabel
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -35,7 +42,8 @@ export function buildPdfFilename(scopeLabel: string): string {
   const datePart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
     now.getDate()
   ).padStart(2, '0')}`;
-  return `Reporte_${safe}_${datePart}.pdf`;
+  const prefix = filterMode === 'pending_only' ? 'Pendientes' : 'Reporte';
+  return `${prefix}_${safe}_${datePart}.pdf`;
 }
 
 export function generateProductionsPdfBlob(options: PdfReportOptions): Blob {
@@ -49,7 +57,10 @@ export function generateProductionsPdfBlob(options: PdfReportOptions): Blob {
     includeSignature,
     year,
     month,
+    reportFilterMode = 'complete',
   } = options;
+
+  const isPendingOnly = reportFilterMode === 'pending_only';
 
   const doc = new jsPDF({
     orientation: 'portrait',
@@ -64,10 +75,9 @@ export function generateProductionsPdfBlob(options: PdfReportOptions): Blob {
     timeStyle: 'short',
   });
 
-  // Top Header Band - Radio Bayamo Medium-Dark Blue
+  // Top Header Band - Radio Bayamo Medium-Dark Blue (with deeper red accent for pending-only)
   doc.setFillColor(30, 65, 120);
   doc.rect(0, 0, pageWidth, 30, 'F');
-  // Subtle medium-deep red accent bar on top header bottom edge
   doc.setFillColor(163, 55, 55);
   doc.rect(0, 29.2, pageWidth, 0.8, 'F');
 
@@ -79,7 +89,11 @@ export function generateProductionsPdfBlob(options: PdfReportOptions): Blob {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
   doc.setTextColor(219, 234, 254);
-  doc.text(reportTitle, marginX, 19);
+  doc.text(
+    isPendingOnly ? `${reportTitle} (Solo pendientes)` : reportTitle,
+    marginX,
+    19
+  );
   doc.text(`Período: ${periodLabel}`, marginX, 24.5);
 
   doc.setFontSize(8.5);
@@ -97,9 +111,9 @@ export function generateProductionsPdfBlob(options: PdfReportOptions): Blob {
   );
 
   // Cutoff Banner
-  doc.setFillColor(241, 245, 249);
+  doc.setFillColor(isPendingOnly ? 251 : 241, isPendingOnly ? 236 : 245, isPendingOnly ? 236 : 249);
   doc.roundedRect(marginX, 35, pageWidth - marginX * 2, 10, 2, 2, 'F');
-  doc.setTextColor(51, 65, 85);
+  doc.setTextColor(isPendingOnly ? 130 : 51, isPendingOnly ? 40 : 65, isPendingOnly ? 40 : 85);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.text(
@@ -140,10 +154,16 @@ export function generateProductionsPdfBlob(options: PdfReportOptions): Blob {
       color: [163, 55, 55] as [number, number, number],
     },
     {
-      label: 'PROGRAMAS AL 100%',
-      value: `${analytics.totals.programs100Count}`,
-      sub: `${analytics.totals.programsWithDelayCount} con atrasos`,
-      color: [30, 65, 120] as [number, number, number],
+      label: isPendingOnly ? 'PROGRAMAS CON PEND.' : 'PROGRAMAS AL 100%',
+      value: isPendingOnly
+        ? `${analytics.totals.programsWithDelayCount}`
+        : `${analytics.totals.programs100Count}`,
+      sub: isPendingOnly
+        ? `De ${analytics.programStats.length} evaluados`
+        : `${analytics.totals.programsWithDelayCount} con atrasos`,
+      color: isPendingOnly
+        ? ([163, 55, 55] as [number, number, number])
+        : ([30, 65, 120] as [number, number, number]),
     },
   ];
 
@@ -168,59 +188,126 @@ export function generateProductionsPdfBlob(options: PdfReportOptions): Blob {
     doc.text(kpi.sub, x + 3, kpiY + 16.8);
   });
 
-  // Program Table
-  const tableRows = analytics.programStats.map((stat, index) => [
-    String(index + 1),
-    stat.program.name,
-    stat.frequencyLabel,
-    String(stat.scheduled),
-    String(stat.delivered),
-    String(stat.pending),
-    stat.compliancePct !== null ? `${stat.compliancePct.toFixed(1)}%` : 'N/A',
-  ]);
+  if (isPendingOnly) {
+    const programDates = computeProgramDeliveryDates({
+      programs: analytics.programStats.map((s) => s.program),
+      deliveries,
+      periodStart: analytics.periodStart,
+      cutoffDate: analytics.cutoffDate,
+      evaluatedDates: analytics.dailySeries.map((d) => d.date),
+    }).filter((item) => item.pending > 0);
 
-  autoTable(doc, {
-    startY: 73,
-    margin: { left: marginX, right: marginX, bottom: 22 },
-    head: [['Nº', 'Programa', 'Frec.', 'Prog.', 'Entreg.', 'Pend.', '% Cumpl.']],
-    body: tableRows,
-    theme: 'grid',
-    styles: {
-      fontSize: 8.2,
-      cellPadding: 2.2,
-      textColor: [30, 41, 59],
-      lineColor: [226, 232, 240],
-      lineWidth: 0.2,
-    },
-    headStyles: {
-      fillColor: [30, 65, 120],
-      textColor: [255, 255, 255],
-      fontStyle: 'bold',
-      fontSize: 8,
-    },
-    columnStyles: {
-      0: { halign: 'center', cellWidth: 10 },
-      1: { halign: 'left' },
-      2: { halign: 'center', cellWidth: 16 },
-      3: { halign: 'right', cellWidth: 16 },
-      4: { halign: 'right', cellWidth: 18 },
-      5: { halign: 'right', cellWidth: 16 },
-      6: { halign: 'right', cellWidth: 22, fontStyle: 'bold' },
-    },
-    didParseCell: (data) => {
-      if (data.section === 'body' && data.column.index === 6) {
-        const text = String(data.cell.raw || '');
-        if (text === '100.0%') {
-          data.cell.styles.textColor = [37, 88, 157];
-        } else if (text !== 'N/A') {
-          const val = parseFloat(text);
-          if (!Number.isNaN(val) && val < 70) {
-            data.cell.styles.textColor = [163, 55, 55];
+    if (programDates.length === 0) {
+      doc.setFillColor(236, 242, 251);
+      doc.roundedRect(marginX, 75, pageWidth - marginX * 2, 20, 2, 2, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10.5);
+      doc.setTextColor(30, 65, 120);
+      doc.text('Sin producciones musicales pendientes en el período evaluado.', marginX + 6, 84);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(70, 91, 124);
+      doc.text(
+        'Todos los programas evaluados cuentan con sus entregas musicales al día.',
+        marginX + 6,
+        90
+      );
+      (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable = { finalY: 96 };
+    } else {
+      const pendingRows = programDates.map((item, index) => [
+        String(index + 1),
+        item.program.name,
+        item.frequencyLabel,
+        String(item.pending),
+        `${item.delivered}/${item.scheduled}`,
+        item.pendingDates.map((dt) => formatHumanDateEs(dt, false)).join(', '),
+      ]);
+
+      autoTable(doc, {
+        startY: 73,
+        margin: { left: marginX, right: marginX, bottom: 22 },
+        head: [['Nº', 'Programa', 'Frec.', 'Pend.', 'Entreg.', 'Fechas exactas pendientes']],
+        body: pendingRows,
+        theme: 'grid',
+        styles: {
+          fontSize: 8.2,
+          cellPadding: 2.3,
+          textColor: [30, 41, 59],
+          lineColor: [226, 232, 240],
+          lineWidth: 0.2,
+          valign: 'top',
+        },
+        headStyles: {
+          fillColor: [163, 55, 55],
+          textColor: [255, 255, 255],
+          fontStyle: 'bold',
+          fontSize: 8,
+        },
+        columnStyles: {
+          0: { halign: 'center', cellWidth: 10 },
+          1: { halign: 'left', cellWidth: 44, fontStyle: 'bold' },
+          2: { halign: 'center', cellWidth: 14 },
+          3: { halign: 'right', cellWidth: 13, fontStyle: 'bold', textColor: [163, 55, 55] },
+          4: { halign: 'right', cellWidth: 16 },
+          5: { halign: 'left' },
+        },
+      });
+    }
+  } else {
+    // Complete Program Table
+    const tableRows = analytics.programStats.map((stat, index) => [
+      String(index + 1),
+      stat.program.name,
+      stat.frequencyLabel,
+      String(stat.scheduled),
+      String(stat.delivered),
+      String(stat.pending),
+      stat.compliancePct !== null ? `${stat.compliancePct.toFixed(1)}%` : 'N/A',
+    ]);
+
+    autoTable(doc, {
+      startY: 73,
+      margin: { left: marginX, right: marginX, bottom: 22 },
+      head: [['Nº', 'Programa', 'Frec.', 'Prog.', 'Entreg.', 'Pend.', '% Cumpl.']],
+      body: tableRows,
+      theme: 'grid',
+      styles: {
+        fontSize: 8.2,
+        cellPadding: 2.2,
+        textColor: [30, 41, 59],
+        lineColor: [226, 232, 240],
+        lineWidth: 0.2,
+      },
+      headStyles: {
+        fillColor: [30, 65, 120],
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+        fontSize: 8,
+      },
+      columnStyles: {
+        0: { halign: 'center', cellWidth: 10 },
+        1: { halign: 'left' },
+        2: { halign: 'center', cellWidth: 16 },
+        3: { halign: 'right', cellWidth: 16 },
+        4: { halign: 'right', cellWidth: 18 },
+        5: { halign: 'right', cellWidth: 16 },
+        6: { halign: 'right', cellWidth: 22, fontStyle: 'bold' },
+      },
+      didParseCell: (data) => {
+        if (data.section === 'body' && data.column.index === 6) {
+          const text = String(data.cell.raw || '');
+          if (text === '100.0%') {
+            data.cell.styles.textColor = [37, 88, 157];
+          } else if (text !== 'N/A') {
+            const val = parseFloat(text);
+            if (!Number.isNaN(val) && val < 70) {
+              data.cell.styles.textColor = [163, 55, 55];
+            }
           }
         }
-      }
-    },
-  });
+      },
+    });
+  }
 
   // Optional Signature Block on Portrait Summary
   if (includeSignature) {
@@ -241,8 +328,8 @@ export function generateProductionsPdfBlob(options: PdfReportOptions): Blob {
     doc.text('Dirección / Jefatura de Programación', pageWidth - marginX - 68, sigY + 14.5);
   }
 
-  // Optional Monthly Landscape Matrix Page
-  if (includeMonthlyMatrix) {
+  // Optional Monthly Landscape Matrix Page (only for Complete PDF mode)
+  if (includeMonthlyMatrix && !isPendingOnly) {
     doc.addPage('letter', 'landscape');
     const landW = doc.internal.pageSize.getWidth();
     const mStart = `${year}-${String(month).padStart(2, '0')}-01`;

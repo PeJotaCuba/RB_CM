@@ -2,7 +2,7 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>RB Control Musical — Radio Bayamo</title>
     <meta
       name="description"
@@ -20,8 +20,19 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="RB Control" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <script>
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__rbDeferredInstallPrompt = e;
+      });
+      window.addEventListener('appinstalled', function () {
+        window.__rbAppInstalled = true;
+        window.__rbDeferredInstallPrompt = null;
+      });
+    </script>
   </head>
   <body class="bg-[#F4F7FC] text-[#1B3861] antialiased dark:bg-slate-950 dark:text-slate-100">
     <div id="root"></div>

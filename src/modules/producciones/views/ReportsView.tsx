@@ -7,6 +7,7 @@ import {
   FolderCheck,
   FolderKey,
   FolderOpen,
+  ListTodo,
   RefreshCw,
   Share2,
 } from 'lucide-react';
@@ -28,7 +29,13 @@ import {
 } from '../../../core/services/fileExportService';
 import type { DeliveryRecord, Program } from '../../../core/types';
 import { cn } from '../../../core/utils/cn';
-import { buildPdfFilename, generateProductionsPdfBlob } from '../services/pdfReportService';
+import { PdfExportChoiceModal } from '../components/PdfExportChoiceModal';
+import { PdfSavedConfirmationModal } from '../components/PdfSavedConfirmationModal';
+import {
+  buildPdfFilename,
+  generateProductionsPdfBlob,
+  type PdfReportFilterMode,
+} from '../services/pdfReportService';
 import {
   addDaysToDateKey,
   computePeriodAnalytics,
@@ -45,6 +52,7 @@ interface ReportsViewProps {
   stationName: string;
   programs: Program[];
   deliveries: DeliveryRecord[];
+  onOpenMondayReport: () => void;
 }
 
 type ReportScope = 'week' | 'month' | 'quarter';
@@ -53,6 +61,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   stationName,
   programs,
   deliveries,
+  onOpenMondayReport,
 }) => {
   const { showToast } = useToast();
   const todayKey = getTodayKey();
@@ -73,6 +82,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [includeSignature, setIncludeSignature] = useState<boolean>(true);
   const [dirStatus, setDirStatus] = useState<DirectoryStatus | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [pendingExportMode, setPendingExportMode] = useState<
+    'auto' | 'picker' | 'download' | 'share' | null
+  >(null);
+  const [pdfConfirm, setPdfConfirm] = useState<{
+    open: boolean;
+    filename: string;
+    message: string;
+  }>({ open: false, filename: '', message: '' });
 
   const refreshDirStatus = async () => {
     const status = await getDirectoryStatus();
@@ -180,7 +197,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     }
   };
 
-  const handleExportPdf = async (mode: 'auto' | 'picker' | 'download' | 'share') => {
+  const handleExportPdf = async (
+    mode: 'auto' | 'picker' | 'download' | 'share',
+    filterMode: PdfReportFilterMode
+  ) => {
     setGenerating(true);
     try {
       const blob = generateProductionsPdfBlob({
@@ -189,13 +209,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         periodLabel: periodMeta.periodLabel,
         analytics,
         deliveries,
-        includeMonthlyMatrix: scope === 'month' && includeMonthlyMatrix,
+        includeMonthlyMatrix:
+          filterMode === 'complete' && scope === 'month' && includeMonthlyMatrix,
         includeSignature,
         year,
         month,
+        reportFilterMode: filterMode,
       });
 
-      const filename = buildPdfFilename(periodMeta.slug);
+      const filename = buildPdfFilename(periodMeta.slug, filterMode);
       const res = await smartExportFile({
         filename,
         blob,
@@ -206,10 +228,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       });
 
       if (res.success) {
-        showToast({
-          title: 'Reporte PDF generado',
-          description: res.message,
-          variant: 'success',
+        setPendingExportMode(null);
+        setPdfConfirm({
+          open: true,
+          filename,
+          message: res.message,
         });
       } else if (!res.cancelled) {
         showToast({
@@ -229,20 +252,33 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         title="Reportes PDF y estadísticas"
         subtitle="Genera informes semanales, mensuales o trimestrales con corte inteligente"
         actions={
-          <RBButton
-            variant="primary"
-            size="md"
-            disabled={generating}
-            onClick={() => handleExportPdf('auto')}
-            data-guide-key="reports-generate-pdf"
-            data-guide-title="Generar y guardar PDF"
-            data-guide-tip="Crea el informe PDF con los datos mostrados abajo y lo guarda automáticamente en tu carpeta elegida o mediante descarga."
-          >
-            <FileText className="h-4 w-4" />
-            {dirStatus?.hasConfiguredFolder
-              ? `Guardar PDF en "${dirStatus.folderName}"`
-              : 'Generar y guardar PDF'}
-          </RBButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <RBButton
+              variant="secondary"
+              size="md"
+              onClick={onOpenMondayReport}
+              data-guide-key="reports-monday-preview"
+              data-guide-title="Resumen semanal de pendientes"
+              data-guide-tip="Abre el informe de programas con pendientes de la semana anterior (el mismo que sale automáticamente los lunes a las 9:00 a.m.) para compartirlo por WhatsApp o descargarlo en PDF."
+            >
+              <ListTodo className="h-4 w-4 text-[#A33737]" />
+              Pendientes semana anterior
+            </RBButton>
+            <RBButton
+              variant="primary"
+              size="md"
+              disabled={generating}
+              onClick={() => setPendingExportMode('auto')}
+              data-guide-key="reports-generate-pdf"
+              data-guide-title="Generar y guardar PDF"
+              data-guide-tip="Abre el selector para elegir entre PDF completo o PDF solo pendientes y guardarlo en tu carpeta elegida o mediante descarga."
+            >
+              <FileText className="h-4 w-4" />
+              {dirStatus?.hasConfiguredFolder
+                ? `Guardar PDF en "${dirStatus.folderName}"`
+                : 'Generar y guardar PDF'}
+            </RBButton>
+          </div>
         }
       />
 
@@ -564,10 +600,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               variant="secondary"
               size="lg"
               disabled={generating}
-              onClick={() => handleExportPdf('picker')}
+              onClick={() => setPendingExportMode('picker')}
               data-guide-key="reports-export-picker"
               data-guide-title="Guardar en otra carpeta"
-              data-guide-tip="Te deja escoger manualmente una carpeta o nombre diferente para este archivo PDF."
+              data-guide-tip="Te deja escoger si deseas PDF completo o solo pendientes y guardarlo en otra carpeta o nombre."
             >
               <FolderOpen className="h-4 w-4 text-[#25589D]" />
               Guardar en otra carpeta...
@@ -578,10 +614,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             variant="secondary"
             size="lg"
             disabled={generating}
-            onClick={() => handleExportPdf('download')}
+            onClick={() => setPendingExportMode('download')}
             data-guide-key="reports-export-download"
             data-guide-title="Descarga directa del PDF"
-            data-guide-tip="Descarga inmediatamente el reporte PDF hacia tu carpeta de Descargas."
+            data-guide-tip="Permite elegir PDF completo o solo pendientes y descargarlo directo hacia tu carpeta de Descargas."
           >
             <Download className="h-4 w-4 text-[#25589D]" />
             Descarga directa
@@ -592,10 +628,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               variant="secondary"
               size="lg"
               disabled={generating}
-              onClick={() => handleExportPdf('share')}
+              onClick={() => setPendingExportMode('share')}
               data-guide-key="reports-export-share"
               data-guide-title="Compartir PDF"
-              data-guide-tip="Abre el menú del sistema para enviar el archivo PDF por mensajería o correo."
+              data-guide-tip="Permite elegir PDF completo o solo pendientes y enviarlo mediante el menú compartir."
             >
               <Share2 className="h-4 w-4 text-[#25589D]" />
               Compartir
@@ -672,6 +708,28 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </table>
         </div>
       </SurfaceCard>
+
+      <PdfExportChoiceModal
+        open={pendingExportMode !== null}
+        onClose={() => setPendingExportMode(null)}
+        periodLabel={periodMeta.periodLabel}
+        analytics={analytics}
+        programs={programs}
+        deliveries={deliveries}
+        includeMonthlyMatrix={scope === 'month' && includeMonthlyMatrix}
+        generating={generating}
+        onSelectMode={(filterMode) => {
+          if (!pendingExportMode) return;
+          void handleExportPdf(pendingExportMode, filterMode);
+        }}
+      />
+
+      <PdfSavedConfirmationModal
+        open={pdfConfirm.open}
+        filename={pdfConfirm.filename}
+        message={pdfConfirm.message}
+        onAccept={() => setPdfConfirm({ open: false, filename: '', message: '' })}
+      />
     </div>
   );
 };

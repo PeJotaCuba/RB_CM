@@ -12,11 +12,20 @@ import '@fontsource/ibm-plex-mono/600.css';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
+import { initPWAInstallStore, markServiceWorkerReady } from './core/services/pwaInstallStore';
 import './index.css';
+
+initPWAInstallStore();
 
 registerSW({
   immediate: true,
+  onRegisteredSW(_swUrl, registration) {
+    if (registration && (registration.active || registration.waiting || registration.installing)) {
+      markServiceWorkerReady();
+    }
+  },
   onOfflineReady() {
+    markServiceWorkerReady();
     try {
       sessionStorage.setItem('rb_sw_offline_ready', 'true');
     } catch {

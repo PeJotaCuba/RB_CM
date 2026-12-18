@@ -21,9 +21,12 @@ export default defineConfig(() => {
           theme_color: '#1E4178',
           background_color: '#F4F7FC',
           display: 'standalone',
+          display_override: ['standalone', 'minimal-ui'],
+          orientation: 'any',
           start_url: '/',
           scope: '/',
           lang: 'es',
+          prefer_related_applications: false,
           icons: [
             {
               src: '/pwa-192x192.png',

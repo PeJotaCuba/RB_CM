@@ -19,7 +19,7 @@ import { FUTURE_MODULE_SLOTS, getActiveModule } from '../modulesRegistry';
 import type { SubViewDefinition, ViewId } from '../types';
 import { cn } from '../utils/cn';
 import { OfflineIndicator } from './OfflineIndicator';
-import { PWAInstallButton } from './PWAInstallButton';
+import { MobileInstallBanner, PWAInstallButton } from './PWAInstallButton';
 import { RadioBayamoBrandMark } from './ui';
 
 interface AppShellProps {
@@ -230,13 +230,14 @@ export const AppShell: React.FC<AppShellProps> = ({
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <OfflineIndicator compact />
+          <PWAInstallButton headerAction showMobileGuide onDarkSidebar />
           <button
             type="button"
             onClick={onToggleTheme}
             aria-label={isDark ? 'Activar modo claro' : 'Activar modo oscuro'}
-            className="flex h-11 w-11 items-center justify-center rounded-xl text-blue-100 hover:bg-white/10 transition-colors"
+            className="flex h-10 w-10 items-center justify-center rounded-xl text-blue-100 hover:bg-white/10 transition-colors"
           >
             {isDark ? <Sun className="h-5 w-5 text-amber-300" /> : <Moon className="h-5 w-5" />}
           </button>
@@ -311,7 +312,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             </nav>
 
             <div className="border-t border-white/10 p-3 space-y-2">
-              <PWAInstallButton onDarkSidebar />
+              <PWAInstallButton onDarkSidebar showMobileGuide />
             </div>
           </aside>
         </div>
@@ -320,6 +321,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       {/* Main Workspace Viewport */}
       <div className="flex-1 min-w-0 flex flex-col">
         <main className="flex-1 min-w-0 p-4 sm:p-6 lg:px-8 lg:py-6 max-w-[1680px] w-full mx-auto">
+          <MobileInstallBanner />
           {children}
         </main>
       </div>

@@ -9,9 +9,8 @@ import {
   ChevronRight,
   ClipboardCheck,
   Clock,
-  Download,
-  FileText,
   ListTodo,
+  Plus,
   Radio,
   Search,
 } from 'lucide-react';
@@ -34,6 +33,10 @@ import {
 import type { DeliveryRecord, Program, ViewId } from '../../../core/types';
 import { cn } from '../../../core/utils/cn';
 import {
+  DeliveredProgramsModal,
+  PendingProgramsModal,
+} from '../components/KpiDetailModals';
+import {
   addDaysToDateKey,
   computePeriodAnalytics,
   formatFullDateEs,
@@ -51,7 +54,6 @@ interface DashboardViewProps {
   programs: Program[];
   deliveries: DeliveryRecord[];
   onNavigate: (view: ViewId) => void;
-  onQuickBackup: () => Promise<void>;
 }
 
 type PeriodType = 'week' | 'month' | 'quarter';
@@ -61,7 +63,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   programs,
   deliveries,
   onNavigate,
-  onQuickBackup,
 }) => {
   const todayKey = getTodayKey();
   const [todayYear, todayMonth] = todayKey.split('-').map(Number);
@@ -79,6 +80,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [freqFilter, setFreqFilter] = useState<string>('ALL');
   const [sortField, setSortField] = useState<SortField>('order');
   const [sortAsc, setSortAsc] = useState(true);
+  const [activeKpiModal, setActiveKpiModal] = useState<'delivered' | 'pending' | null>(null);
 
   const periodRange = useMemo(() => {
     if (periodType === 'week') {
@@ -197,47 +199,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const todayFormatted = formatFullDateEs(todayKey);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-20 sm:pb-0">
       {/* Workspace Header matching Radio Bayamo reference */}
       <PageHeader
         title="Resumen de producciones musicales"
         subtitle={todayFormatted}
         actions={
-          <>
-            <RBButton
-              variant="primary"
-              size="md"
-              onClick={() => onNavigate('agenda')}
-              data-guide-key="dash-btn-agenda"
-              data-guide-title="Registrar entregas"
-              data-guide-tip="Abre la Agenda diaria para marcar rápida y cómodamente qué programas entregaron hoy."
-            >
-              <Calendar className="h-4 w-4" />
-              Registrar entregas
-            </RBButton>
-            <RBButton
-              variant="secondary"
-              size="md"
-              onClick={() => onNavigate('reportes')}
-              data-guide-key="dash-btn-pdf"
-              data-guide-title="Exportar PDF"
-              data-guide-tip="Te lleva a Reportes PDF para generar e imprimir informes semanales, mensuales o trimestrales."
-            >
-              <FileText className="h-4 w-4 text-[#25589D]" />
-              Exportar PDF
-            </RBButton>
-            <RBButton
-              variant="secondary"
-              size="md"
-              onClick={onQuickBackup}
-              data-guide-key="dash-btn-backup"
-              data-guide-title="Hacer respaldo"
-              data-guide-tip="Genera y guarda al instante una copia completa (.json) de programas, entregas y ajustes."
-            >
-              <Download className="h-4 w-4 text-[#25589D]" />
-              Hacer respaldo
-            </RBButton>
-          </>
+          <button
+            type="button"
+            onClick={() => onNavigate('agenda')}
+            data-guide-key="dash-btn-agenda"
+            data-guide-title="Registrar entregas"
+            data-guide-tip="Abre la Agenda diaria para marcar rápida y cómodamente qué programas entregaron hoy."
+            className="hidden sm:inline-flex flex-col items-center justify-center gap-0.5 min-w-[96px] py-2.5 px-4 rounded-2xl bg-[#25589D] hover:bg-[#1D4680] active:scale-[0.98] text-white border border-[#1E4A87] shadow-[0_2px_6px_rgba(37,88,157,0.25)] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#25589D] focus-visible:ring-offset-1 dark:bg-[#376DB5] dark:hover:bg-[#25589D]"
+          >
+            <Plus className="h-6 w-6 stroke-[2.5]" />
+            <span className="text-xs font-bold tracking-wide">Registrar</span>
+          </button>
         }
       />
 
@@ -450,10 +428,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </p>
         </SurfaceCard>
 
-        <SurfaceCard className="p-4 sm:p-5">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#465B7C] dark:text-slate-400">
-            <ClipboardCheck className="h-4 w-4 text-[#25589D] dark:text-blue-400 shrink-0" />
-            <span className="truncate">Entregadas en el período</span>
+        <button
+          type="button"
+          onClick={() => setActiveKpiModal('delivered')}
+          data-guide-key="dash-kpi-delivered"
+          data-guide-title="Detalle de entregadas"
+          data-guide-tip="Haz clic para ver el listado completo de programas y las fechas exactas entregadas en este período."
+          className="group text-left rounded-2xl border border-[#DCE4F0] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(27,56,97,0.05)] hover:border-[#25589D] hover:shadow-md transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#25589D] dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-500"
+        >
+          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#465B7C] dark:text-slate-400">
+            <span className="inline-flex items-center gap-2 min-w-0">
+              <ClipboardCheck className="h-4 w-4 text-[#25589D] dark:text-blue-400 shrink-0" />
+              <span className="truncate">Entregadas en el período</span>
+            </span>
+            <ChevronRight className="h-4 w-4 text-[#7E90AC] group-hover:text-[#25589D] group-hover:translate-x-0.5 transition-all shrink-0" />
           </div>
           <div className="mt-2.5 flex items-baseline gap-2">
             <p className="font-display text-3xl sm:text-[34px] font-extrabold tabular-nums tracking-tight text-[#25589D] dark:text-blue-400 leading-none">
@@ -469,12 +457,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               style={{ width: `${Math.min(100, analytics.totals.compliancePct)}%` }}
             />
           </div>
-        </SurfaceCard>
+        </button>
 
-        <SurfaceCard className="p-4 sm:p-5">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#465B7C] dark:text-slate-400">
-            <ListTodo className="h-4 w-4 text-[#A33737] dark:text-red-400 shrink-0" />
-            <span className="truncate">Pendientes al corte</span>
+        <button
+          type="button"
+          onClick={() => setActiveKpiModal('pending')}
+          data-guide-key="dash-kpi-pending"
+          data-guide-title="Detalle de pendientes"
+          data-guide-tip="Haz clic para ver qué programas tienen entregas pendientes, sus fechas exactas y consultar la semana anterior."
+          className="group text-left rounded-2xl border border-[#DCE4F0] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(27,56,97,0.05)] hover:border-[#A33737] hover:shadow-md transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A33737] dark:border-slate-800 dark:bg-slate-900 dark:hover:border-red-500"
+        >
+          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#465B7C] dark:text-slate-400">
+            <span className="inline-flex items-center gap-2 min-w-0">
+              <ListTodo className="h-4 w-4 text-[#A33737] dark:text-red-400 shrink-0" />
+              <span className="truncate">Pendientes al corte</span>
+            </span>
+            <ChevronRight className="h-4 w-4 text-[#7E90AC] group-hover:text-[#A33737] group-hover:translate-x-0.5 transition-all shrink-0" />
           </div>
           <p className="mt-2.5 font-display text-3xl sm:text-[34px] font-extrabold tabular-nums tracking-tight text-[#A33737] dark:text-red-400 leading-none">
             {analytics.totals.pending}
@@ -482,9 +480,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <p className="mt-2 text-xs text-[#556987] dark:text-slate-400 tabular-nums">
             {analytics.totals.noEmission > 0
               ? `${analytics.totals.noEmission} sin emisión excluidas`
-              : 'Hasta la fecha de corte'}
+              : 'Ver fechas pendientes y semana anterior'}
           </p>
-        </SurfaceCard>
+        </button>
 
         <SurfaceCard className="p-4 sm:p-5">
           <div className="flex items-center gap-2 text-xs font-semibold text-[#465B7C] dark:text-slate-400">
@@ -899,6 +897,40 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </table>
         </div>
       </SurfaceCard>
+
+      {/* Mobile Floating Action Button (+) to register musical productions */}
+      <button
+        type="button"
+        onClick={() => onNavigate('agenda')}
+        aria-label="Registrar producción musical"
+        data-guide-key="dash-fab-agenda"
+        data-guide-title="Registrar producción"
+        data-guide-tip="Toca este botón para ir directo a registrar producciones musicales."
+        className="sm:hidden fixed bottom-5 right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#25589D] text-white border border-[#1E4A87] shadow-[0_6px_20px_rgba(30,65,120,0.35)] hover:bg-[#1D4680] active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#25589D] focus-visible:ring-offset-2"
+      >
+        <Plus className="h-7 w-7 stroke-[2.5]" />
+      </button>
+
+      {/* Interactive KPI Detail Modals (~80% screen) */}
+      <DeliveredProgramsModal
+        open={activeKpiModal === 'delivered'}
+        onClose={() => setActiveKpiModal(null)}
+        periodTitle={periodRange.title}
+        analytics={analytics}
+        programs={programs}
+        deliveries={deliveries}
+        onNavigate={onNavigate}
+      />
+
+      <PendingProgramsModal
+        open={activeKpiModal === 'pending'}
+        onClose={() => setActiveKpiModal(null)}
+        periodTitle={periodRange.title}
+        analytics={analytics}
+        programs={programs}
+        deliveries={deliveries}
+        onNavigate={onNavigate}
+      />
     </div>
   );
 };

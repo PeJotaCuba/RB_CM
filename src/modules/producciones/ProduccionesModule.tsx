@@ -24,8 +24,8 @@ interface ProduccionesModuleProps {
   programs: Program[];
   deliveries: DeliveryRecord[];
   onNavigate: (view: ViewId) => void;
-  onQuickBackup: () => Promise<void>;
   onReplayWelcomeTour: () => void;
+  onOpenMondayReport: () => void;
 }
 
 export const ProduccionesModule: React.FC<ProduccionesModuleProps> = ({
@@ -43,8 +43,8 @@ export const ProduccionesModule: React.FC<ProduccionesModuleProps> = ({
   programs,
   deliveries,
   onNavigate,
-  onQuickBackup,
   onReplayWelcomeTour,
+  onOpenMondayReport,
 }) => {
   switch (activeView) {
     case 'dashboard':
@@ -53,7 +53,6 @@ export const ProduccionesModule: React.FC<ProduccionesModuleProps> = ({
           programs={programs}
           deliveries={deliveries}
           onNavigate={onNavigate}
-          onQuickBackup={onQuickBackup}
         />
       );
     case 'matriz':
@@ -68,6 +67,7 @@ export const ProduccionesModule: React.FC<ProduccionesModuleProps> = ({
           stationName={stationName}
           programs={programs}
           deliveries={deliveries}
+          onOpenMondayReport={onOpenMondayReport}
         />
       );
     case 'respaldos':

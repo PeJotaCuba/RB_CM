@@ -28,6 +28,7 @@ import {
 } from '../../../core/components/ui';
 import { db, setSetting } from '../../../core/db/database';
 import { useOnlineStatus } from '../../../core/hooks/useOnlineStatus';
+import { usePWAInstall } from '../../../core/hooks/usePWAInstall';
 import {
   runAutoBackupNow,
   setAutoBackupEnabled,
@@ -85,6 +86,7 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
 }) => {
   const { showToast } = useToast();
   const isOnline = useOnlineStatus();
+  const { swReady: liveSwReady } = usePWAInstall();
   const [nameInput, setNameInput] = useState(stationName);
   const [dirStatus, setDirStatus] = useState<DirectoryStatus | null>(null);
   const [swReady, setSwReady] = useState(false);
@@ -449,10 +451,10 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
               </h3>
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#25589D] dark:text-blue-400">
                 <ShieldCheck className="h-3.5 w-3.5" />
-                {swReady ? 'Caché offline lista' : 'Preparando caché...'}
+                {swReady || liveSwReady ? 'Caché offline lista' : 'Preparando caché...'}
               </span>
             </div>
-            <PWAInstallButton showStatusWhenUnavailable />
+            <PWAInstallButton showStatusWhenUnavailable showMobileGuide />
             <div className="rounded-xl border border-[#DCE4F0] dark:border-slate-800 bg-[#F4F7FC] dark:bg-slate-950/60 p-3 text-[11px] text-[#465B7C] dark:text-slate-400 space-y-1">
               <p>
                 <strong>Estado actual:</strong> {isOnline ? 'En línea' : 'Sin conexión (operando en modo local)'} ·{' '}

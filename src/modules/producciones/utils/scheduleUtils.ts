@@ -134,6 +134,12 @@ export function getWeekRange(referenceDateStr: string): { start: string; end: st
   return { start, end };
 }
 
+export function getPreviousWeekRange(referenceDateStr: string): { start: string; end: string } {
+  const currentWeek = getWeekRange(referenceDateStr);
+  const lastSunday = addDaysToDateKey(currentWeek.start, -1);
+  return getWeekRange(lastSunday);
+}
+
 export function getQuarterRange(year: number, quarter: 1 | 2 | 3 | 4): {
   start: string;
   end: string;
@@ -479,3 +485,89 @@ export function computePeriodAnalytics(params: {
     frequencyStats,
   };
 }
+
+export interface ProgramDateDetails {
+  program: Program;
+  frequencyLabel: string;
+  scheduled: number;
+  delivered: number;
+  pending: number;
+  noEmission: number;
+  compliancePct: number | null;
+  deliveredDates: string[];
+  pendingDates: string[];
+  notesByDate: Record<string, string>;
+}
+
+export function computeProgramDeliveryDates(params: {
+  programs: Program[];
+  deliveries: DeliveryRecord[];
+  periodStart: string;
+  cutoffDate: string;
+  evaluatedDates?: string[];
+}): ProgramDateDetails[] {
+  const { programs, deliveries, periodStart, cutoffDate, evaluatedDates } = params;
+  const dates = evaluatedDates ?? enumerateDates(periodStart, cutoffDate);
+
+  const deliveryMap = new Map<string, DeliveryRecord>();
+  for (const d of deliveries) {
+    deliveryMap.set(`${d.programId}_${d.date}`, d);
+  }
+
+  const results: ProgramDateDetails[] = [];
+
+  for (const program of programs) {
+    if (typeof program.id !== 'number') continue;
+
+    let scheduled = 0;
+    let delivered = 0;
+    let noEmission = 0;
+    const deliveredDates: string[] = [];
+    const pendingDates: string[] = [];
+    const notesByDate: Record<string, string> = {};
+
+    for (const dt of dates) {
+      const rec = deliveryMap.get(`${program.id}_${dt}`);
+      if (rec?.note?.trim()) {
+        notesByDate[dt] = rec.note.trim();
+      }
+      if (rec?.status === 'no_emission') {
+        noEmission += 1;
+        continue;
+      }
+      if (countsAsScheduledOnDate(program, dt, rec)) {
+        scheduled += 1;
+        if (rec?.status === 'delivered') {
+          delivered += 1;
+          deliveredDates.push(dt);
+        } else {
+          pendingDates.push(dt);
+        }
+      }
+    }
+
+    if (!program.active && scheduled === 0 && noEmission === 0) {
+      continue;
+    }
+
+    const pending = pendingDates.length;
+    const compliancePct =
+      scheduled > 0 ? Math.round((delivered / scheduled) * 1000) / 10 : null;
+
+    results.push({
+      program,
+      frequencyLabel: getFrequencyLabel(program),
+      scheduled,
+      delivered,
+      pending,
+      noEmission,
+      compliancePct,
+      deliveredDates,
+      pendingDates,
+      notesByDate,
+    });
+  }
+
+  return results;
+}
+

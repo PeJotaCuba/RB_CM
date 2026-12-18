@@ -1,60 +1,31 @@
-import { useEffect, useState } from 'react';
-
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
-}
+import { useCallback, useSyncExternalStore } from 'react';
+import {
+  getPWAInstallSnapshot,
+  subscribePWAInstall,
+  triggerPWAInstallPrompt,
+} from '../services/pwaInstallStore';
 
 export function usePWAInstall() {
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState(false);
-  const [isIOS, setIsIOS] = useState(false);
+  const snapshot = useSyncExternalStore(
+    subscribePWAInstall,
+    getPWAInstallSnapshot,
+    getPWAInstallSnapshot
+  );
 
-  useEffect(() => {
-    const isStandalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-    setIsInstalled(isStandalone);
-
-    const userAgent = window.navigator.userAgent.toLowerCase();
-    const isIOSDevice = /iphone|ipad|ipod/.test(userAgent);
-    setIsIOS(isIOSDevice);
-
-    const handleBeforeInstallPrompt = (e: Event) => {
-      e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
-    };
-
-    const handleAppInstalled = () => {
-      setIsInstalled(true);
-      setDeferredPrompt(null);
-    };
-
-    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-    window.addEventListener('appinstalled', handleAppInstalled);
-
-    return () => {
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-      window.removeEventListener('appinstalled', handleAppInstalled);
-    };
+  const install = useCallback(async () => {
+    const result = await triggerPWAInstallPrompt();
+    return result.outcome === 'accepted';
   }, []);
 
-  const install = async () => {
-    if (!deferredPrompt) return false;
-    await deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === 'accepted') {
-      setIsInstalled(true);
-      setDeferredPrompt(null);
-      return true;
-    }
-    return false;
-  };
-
   return {
-    isInstallable: Boolean(deferredPrompt),
-    isInstalled,
-    isIOS,
+    isInstallable: snapshot.isInstallable,
+    isInstalled: snapshot.isInstalled,
+    isIOS: snapshot.isIOS,
+    isAndroid: snapshot.isAndroid,
+    isMobile: snapshot.isMobile,
+    isInAppBrowser: snapshot.isInAppBrowser,
+    isInsideIframe: snapshot.isInsideIframe,
+    swReady: snapshot.swReady,
     install,
   };
 }

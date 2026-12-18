@@ -39,9 +39,9 @@ export const GUIDE_CARDS: GuideCardStep[] = [
       'RB Control Musical centraliza el seguimiento de las producciones musicales entregadas en Radio Bayamo y funciona 100% sin conexión a internet.',
     points: [
       {
-        label: 'Indicadores clave al instante',
+        label: 'Indicadores interactivos al instante',
         detail:
-          'En Inicio verás 4 tarjetas resumen: Programadas esta semana, Entregadas en el período (con su %), Pendientes al corte y Programas con atrasos.',
+          'En Inicio verás 4 tarjetas resumen. Al tocar Entregadas en el período o Pendientes al corte abrirás una ventana detallada con los programas y sus fechas exactas (incluyendo la semana anterior).',
       },
       {
         label: 'Gráficos y ranking de cumplimiento',
@@ -49,9 +49,9 @@ export const GUIDE_CARDS: GuideCardStep[] = [
           'Consulta la evolución diaria (barras azules entregadas vs rojas pendientes), la comparativa por frecuencia y la lista de programas al 100% o con atrasos.',
       },
       {
-        label: 'Accesos rápidos superiores',
+        label: 'Acceso directo para registrar',
         detail:
-          'Desde la cabecera puedes saltar directo a Registrar entregas, Exportar PDF o Hacer respaldo con un solo clic.',
+          'Usa el botón + Registrar en la esquina superior (o el botón flotante + en móvil) para ir directo a anotar producciones entregadas.',
       },
     ],
     actionTarget: { view: 'dashboard', label: 'Ir a Inicio' },
@@ -255,9 +255,9 @@ export const GUIDE_CARDS: GuideCardStep[] = [
           'Si un espacio sale temporalmente del aire, usa Archivar en lugar de eliminar para conservar intacto todo su historial de meses anteriores.',
       },
       {
-        label: 'Reportes PDF y hojas CSV para Excel',
+        label: 'PDF Completo, Solo Pendientes y resumen semanal',
         detail:
-          'En Reportes PDF elige informes semanales, mensuales (con matriz horizontal 1–31 opcional) o trimestrales con espacio de firma, o exporta hojas CSV.',
+          'En Reportes PDF elige si exportar el informe completo o un PDF exclusivo de pendientes con fechas exactas. Además, cada lunes desde las 9:00 a.m. recibirás automáticamente el informe de pendientes de la semana anterior para compartir por WhatsApp o descargar en PDF.',
       },
     ],
     actionTarget: { view: 'reportes', label: 'Ir a Reportes PDF' },
