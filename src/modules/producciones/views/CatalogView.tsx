@@ -259,11 +259,25 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
         subtitle={`${activeCount} activos de ${programs.length} programas registrados en Radio Bayamo`}
         actions={
           <>
-            <RBButton variant="secondary" size="md" onClick={handleRestoreDefaults}>
+            <RBButton
+              variant="secondary"
+              size="md"
+              onClick={handleRestoreDefaults}
+              data-guide-key="catalog-restore-defaults"
+              data-guide-title="Completar catálogo base"
+              data-guide-tip="Agrega únicamente los programas predeterminados de Radio Bayamo que falten en tu lista."
+            >
               <RotateCcw className="h-3.5 w-3.5 text-[#25589D]" />
               Completar catálogo base
             </RBButton>
-            <RBButton variant="primary" size="md" onClick={openCreateModal}>
+            <RBButton
+              variant="primary"
+              size="md"
+              onClick={openCreateModal}
+              data-guide-key="catalog-new-program"
+              data-guide-title="Nuevo programa"
+              data-guide-tip="Abre el formulario para añadir un nuevo programa musical con su frecuencia, horario y responsable."
+            >
               <Plus className="h-4 w-4" />
               Nuevo programa
             </RBButton>
@@ -280,6 +294,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Buscar por nombre o responsable..."
+            data-guide-key="catalog-search"
+            data-guide-title="Buscar programa o responsable"
+            data-guide-tip="Filtra el catálogo por el nombre del espacio o del musicalizador."
             className={cn(fieldClassName, 'h-10 w-full pl-9 pr-3 text-xs')}
           />
         </div>
@@ -288,6 +305,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
           aria-label="Estado de programas"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as 'active' | 'archived' | 'all')}
+          data-guide-key="catalog-status-filter"
+          data-guide-title="Filtrar por estado"
+          data-guide-tip="Elige entre programas activos, archivados o todos a la vez."
           className={cn(fieldClassName, 'h-10 text-xs font-semibold')}
         >
           <option value="active">Activos</option>
@@ -299,6 +319,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
           aria-label="Filtrar frecuencia"
           value={freqFilter}
           onChange={(e) => setFreqFilter(e.target.value)}
+          data-guide-key="catalog-freq-filter"
+          data-guide-title="Filtrar por frecuencia"
+          data-guide-tip="Muestra solo los programas que coinciden con la frecuencia de emisión seleccionada."
           className={cn(fieldClassName, 'h-10 text-xs font-semibold')}
         >
           <option value="ALL">Todas las frecuencias</option>
@@ -341,6 +364,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                         disabled={index === 0}
                         onClick={() => handleMove(prog, 'up')}
                         aria-label={`Subir ${prog.name}`}
+                        data-guide-key="catalog-move"
+                        data-guide-title="Cambiar orden del programa"
+                        data-guide-tip="Sube o baja la posición de este programa en la matriz mensual y reportes PDF."
                         className="rounded-lg p-1.5 text-[#7E90AC] hover:bg-[#E6EEF9] hover:text-[#25589D] disabled:opacity-25 dark:hover:bg-slate-800 dark:hover:text-blue-400"
                       >
                         <ArrowUp className="h-3.5 w-3.5" />
@@ -350,6 +376,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                         disabled={index === filteredPrograms.length - 1}
                         onClick={() => handleMove(prog, 'down')}
                         aria-label={`Bajar ${prog.name}`}
+                        data-guide-key="catalog-move"
+                        data-guide-title="Cambiar orden del programa"
+                        data-guide-tip="Sube o baja la posición de este programa en la matriz mensual y reportes PDF."
                         className="rounded-lg p-1.5 text-[#7E90AC] hover:bg-[#E6EEF9] hover:text-[#25589D] disabled:opacity-25 dark:hover:bg-slate-800 dark:hover:text-blue-400"
                       >
                         <ArrowDown className="h-3.5 w-3.5" />
@@ -387,6 +416,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                         type="button"
                         onClick={() => openEditModal(prog)}
                         title="Editar programa"
+                        data-guide-key="catalog-edit"
+                        data-guide-title="Editar programa"
+                        data-guide-tip="Modifica el nombre, frecuencia de días, horario o responsable del programa."
                         className="flex h-9 w-9 items-center justify-center rounded-lg text-[#556987] hover:bg-[#E6EEF9] hover:text-[#25589D] dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-400"
                       >
                         <Edit3 className="h-4 w-4" />
@@ -395,6 +427,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                         type="button"
                         onClick={() => handleToggleActive(prog)}
                         title={prog.active ? 'Archivar programa' : 'Reactivar programa'}
+                        data-guide-key="catalog-toggle-active"
+                        data-guide-title={prog.active ? 'Archivar programa' : 'Reactivar programa'}
+                        data-guide-tip="Archiva temporalmente sin borrar su historial pasado, o reactiva un programa archivado."
                         className="flex h-9 w-9 items-center justify-center rounded-lg text-[#556987] hover:bg-[#E6EEF9] hover:text-[#1E4178] dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-300"
                       >
                         {prog.active ? (
@@ -407,6 +442,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                         type="button"
                         onClick={() => setDeleteTarget(prog)}
                         title="Eliminar definitivamente"
+                        data-guide-key="catalog-delete"
+                        data-guide-title="Eliminar programa"
+                        data-guide-tip="Borra el programa y sus registros de entrega. Si quieres conservar las estadísticas, usa Archivar."
                         className="flex h-9 w-9 items-center justify-center rounded-lg text-[#7E90AC] hover:bg-[#FBECEC] hover:text-[#A33737] dark:hover:bg-red-950/50 dark:hover:text-red-400"
                       >
                         <Trash2 className="h-4 w-4" />

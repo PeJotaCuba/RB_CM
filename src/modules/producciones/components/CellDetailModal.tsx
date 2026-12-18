@@ -116,6 +116,9 @@ export const CellDetailModal: React.FC<CellDetailModalProps> = ({
                     key={opt.value}
                     type="button"
                     onClick={() => setStatus(opt.value)}
+                    data-guide-key={`cell-modal-status-${opt.value}`}
+                    data-guide-title={`Estado: ${opt.label}`}
+                    data-guide-tip={opt.desc}
                     className={cn(
                       'w-full flex items-start gap-3 rounded-xl border p-3 text-left transition-colors min-h-[48px]',
                       selected
@@ -147,16 +150,33 @@ export const CellDetailModal: React.FC<CellDetailModalProps> = ({
               rows={2}
               value={note}
               onChange={(e) => setNote(e.target.value)}
+              data-guide-key="cell-modal-note"
+              data-guide-title="Nota u observación"
+              data-guide-tip="Escribe aclaraciones sobre la entrega o emisión; las celdas con nota muestran un punto rojo indicador."
               placeholder="Ej. Entregada tarde, repetición, cambio de musicalizador..."
               className="mt-1.5 w-full rounded-xl border border-[#CBD7EA] bg-white px-3 py-2 text-sm text-[#1B3861] placeholder:text-[#7E90AC] focus:border-[#25589D] focus:outline-none focus:ring-2 focus:ring-[#25589D]/15 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             />
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-2">
-            <RBButton type="button" variant="secondary" onClick={onClose}>
+            <RBButton
+              type="button"
+              variant="secondary"
+              onClick={onClose}
+              data-guide-key="cell-modal-cancel"
+              data-guide-title="Cancelar"
+              data-guide-tip="Cierra esta ventana sin guardar cambios."
+            >
               Cancelar
             </RBButton>
-            <RBButton type="submit" variant="primary" disabled={saving}>
+            <RBButton
+              type="submit"
+              variant="primary"
+              disabled={saving}
+              data-guide-key="cell-modal-save"
+              data-guide-title="Guardar cambio"
+              data-guide-tip="Aplica el estado seleccionado y la nota en la fecha elegida."
+            >
               {saving ? 'Guardando...' : 'Guardar cambio'}
             </RBButton>
           </div>

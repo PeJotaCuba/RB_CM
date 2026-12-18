@@ -300,12 +300,22 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                 variant="primary"
                 size="md"
                 onClick={() => setConfirmDayAction(todayKey)}
+                data-guide-key="matrix-complete-today"
+                data-guide-title="Completar entregas de hoy"
+                data-guide-tip="Marca como entregados todos los programas programados para la fecha de hoy."
               >
                 <CalendarCheck className="h-4 w-4" />
                 Completar hoy ({parseDateKey(todayKey).day})
               </RBButton>
             )}
-            <RBButton variant="secondary" size="md" onClick={handleExportCsv}>
+            <RBButton
+              variant="secondary"
+              size="md"
+              onClick={handleExportCsv}
+              data-guide-key="matrix-export-csv"
+              data-guide-title="Exportar CSV mensual"
+              data-guide-tip="Descarga la matriz de este mes en formato compatible con Excel y hojas de cálculo."
+            >
               <Download className="h-4 w-4 text-[#25589D]" />
               Exportar CSV
             </RBButton>
@@ -321,6 +331,9 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
               type="button"
               onClick={() => shiftMonth(-1)}
               aria-label="Mes anterior"
+              data-guide-key="matrix-prev-month"
+              data-guide-title="Mes anterior"
+              data-guide-tip="Retrocede al mes previo en la matriz de control."
               className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#CBD7EA] bg-white text-[#1B3861] hover:bg-[#F4F7FC] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -329,6 +342,9 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
               aria-label="Seleccionar mes"
               value={month}
               onChange={(e) => setMonth(Number(e.target.value))}
+              data-guide-key="matrix-month-select"
+              data-guide-title="Elegir mes"
+              data-guide-tip="Selecciona directamente cualquier mes para consultar o registrar entregas."
               className={cn(fieldClassName, 'h-10 font-semibold')}
             >
               {MONTH_NAMES_ES.map((mName, idx) => (
@@ -341,6 +357,9 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
               aria-label="Seleccionar año"
               value={year}
               onChange={(e) => setYear(Number(e.target.value))}
+              data-guide-key="matrix-year-select"
+              data-guide-title="Elegir año"
+              data-guide-tip="Cambia de año para revisar historiales anteriores o planificar fechas."
               className={cn(fieldClassName, 'h-10 font-semibold font-mono tabular-nums')}
             >
               {[todayYear - 1, todayYear, todayYear + 1].map((y) => (
@@ -353,11 +372,21 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
               type="button"
               onClick={() => shiftMonth(1)}
               aria-label="Mes siguiente"
+              data-guide-key="matrix-next-month"
+              data-guide-title="Mes siguiente"
+              data-guide-tip="Avanza al mes siguiente en la matriz de control."
               className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#CBD7EA] bg-white text-[#1B3861] hover:bg-[#F4F7FC] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
-            <RBButton variant="secondary" size="md" onClick={jumpToToday}>
+            <RBButton
+              variant="secondary"
+              size="md"
+              onClick={jumpToToday}
+              data-guide-key="matrix-jump-today"
+              data-guide-title="Ir al mes actual"
+              data-guide-tip="Vuelve inmediatamente al mes y día actual en el calendario."
+            >
               Mes actual
             </RBButton>
           </div>
@@ -392,6 +421,9 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Filtrar programa..."
+                data-guide-key="matrix-search"
+                data-guide-title="Buscar programa en la matriz"
+                data-guide-tip="Filtra las filas de la matriz por el nombre del programa."
                 className={cn(fieldClassName, 'h-9 w-full pl-9 pr-3 text-xs')}
               />
             </div>
@@ -400,6 +432,9 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
               aria-label="Filtrar por frecuencia"
               value={freqFilter}
               onChange={(e) => setFreqFilter(e.target.value)}
+              data-guide-key="matrix-freq-filter"
+              data-guide-title="Filtrar por frecuencia"
+              data-guide-tip="Muestra solo los programas de una frecuencia (L-V, L-S, S, D o especiales)."
               className={cn(fieldClassName, 'h-9 px-2.5 text-xs font-semibold')}
             >
               <option value="ALL">Todos</option>
@@ -414,6 +449,9 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
               aria-label="Filtrar por estado"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'PENDING' | 'COMPLETE')}
+              data-guide-key="matrix-status-filter"
+              data-guide-title="Filtrar por estado de cumplimiento"
+              data-guide-tip="Permite mostrar solo programas con entregas pendientes o solo los que van al 100%."
               className={cn(fieldClassName, 'h-9 px-2.5 text-xs font-semibold')}
             >
               <option value="ALL">Todos los estados</option>
@@ -592,6 +630,9 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setConfirmDayAction(dt)}
+                        data-guide-key="matrix-day-header"
+                        data-guide-title="Columna del día"
+                        data-guide-tip="Haz clic en el número de un día para marcar como entregados todos los programas de esa fecha."
                         className="w-full py-1.5 px-1 flex flex-col items-center justify-center hover:bg-white/10 transition-colors"
                       >
                         <span className="font-mono text-[11px] font-bold tabular-nums leading-tight">
@@ -631,6 +672,9 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                           type="button"
                           onClick={() => handleMarkRowMonth(program)}
                           title="Completar días pendientes hasta hoy para este programa"
+                          data-guide-key="matrix-row-complete"
+                          data-guide-title="Completar fila hasta hoy"
+                          data-guide-tip="Marca de una sola vez todas las emisiones pendientes de este programa hasta la fecha de hoy."
                           className="opacity-0 group-hover:opacity-100 focus:opacity-100 rounded p-1 text-[#7E90AC] hover:bg-[#E6EEF9] hover:text-[#25589D] dark:hover:bg-blue-950/60 dark:hover:text-blue-400 transition-opacity"
                         >
                           <CheckCheck className="h-3.5 w-3.5" />
@@ -692,6 +736,9 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                               }
                             }}
                             aria-label={`${program.name} ${dt}: ${status}`}
+                            data-guide-key="matrix-cell"
+                            data-guide-title="Casilla diaria de entrega"
+                            data-guide-tip="Haz clic para marcar o desmarcar como Entregada. Con clic derecho puedes añadir una nota o marcar Sin emisión."
                             title={
                               rec?.note
                                 ? `Nota: ${rec.note} (clic derecho para editar)`

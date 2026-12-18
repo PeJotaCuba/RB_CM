@@ -57,6 +57,14 @@ export const MODULES_REGISTRY: StationModuleDefinition[] = [
         iconName: 'HardDriveDownload',
         mobileQuickNav: true,
       },
+      {
+        id: 'guia',
+        label: 'Guía y ayuda',
+        shortLabel: 'Ayuda',
+        description: 'Guía secuencial en 5 tarjetas sobre el uso de RB Control Musical.',
+        iconName: 'HelpCircle',
+        mobileQuickNav: false,
+      },
     ],
   },
 ];

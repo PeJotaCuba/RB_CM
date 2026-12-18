@@ -204,15 +204,36 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         subtitle={todayFormatted}
         actions={
           <>
-            <RBButton variant="primary" size="md" onClick={() => onNavigate('agenda')}>
+            <RBButton
+              variant="primary"
+              size="md"
+              onClick={() => onNavigate('agenda')}
+              data-guide-key="dash-btn-agenda"
+              data-guide-title="Registrar entregas"
+              data-guide-tip="Abre la Agenda diaria para marcar rápida y cómodamente qué programas entregaron hoy."
+            >
               <Calendar className="h-4 w-4" />
               Registrar entregas
             </RBButton>
-            <RBButton variant="secondary" size="md" onClick={() => onNavigate('reportes')}>
+            <RBButton
+              variant="secondary"
+              size="md"
+              onClick={() => onNavigate('reportes')}
+              data-guide-key="dash-btn-pdf"
+              data-guide-title="Exportar PDF"
+              data-guide-tip="Te lleva a Reportes PDF para generar e imprimir informes semanales, mensuales o trimestrales."
+            >
               <FileText className="h-4 w-4 text-[#25589D]" />
               Exportar PDF
             </RBButton>
-            <RBButton variant="secondary" size="md" onClick={onQuickBackup}>
+            <RBButton
+              variant="secondary"
+              size="md"
+              onClick={onQuickBackup}
+              data-guide-key="dash-btn-backup"
+              data-guide-title="Hacer respaldo"
+              data-guide-tip="Genera y guarda al instante una copia completa (.json) de programas, entregas y ajustes."
+            >
               <Download className="h-4 w-4 text-[#25589D]" />
               Hacer respaldo
             </RBButton>
@@ -228,9 +249,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               value={periodType}
               onChange={setPeriodType}
               options={[
-                { id: 'week', label: 'Semana' },
-                { id: 'month', label: 'Mes' },
-                { id: 'quarter', label: 'Trimestre' },
+                {
+                  id: 'week',
+                  label: 'Semana',
+                  guideKey: 'dash-period-week',
+                  guideTitle: 'Ver estadísticas por semana',
+                  guideTip: 'Muestra los totales, gráficos y atrasos correspondientes a una semana específica.',
+                },
+                {
+                  id: 'month',
+                  label: 'Mes',
+                  guideKey: 'dash-period-month',
+                  guideTitle: 'Ver estadísticas por mes',
+                  guideTip: 'Calcula el cumplimiento mensual completo y permite elegir cualquier mes y año.',
+                },
+                {
+                  id: 'quarter',
+                  label: 'Trimestre',
+                  guideKey: 'dash-period-quarter',
+                  guideTitle: 'Ver estadísticas por trimestre',
+                  guideTip: 'Agrupa tres meses (Q1 a Q4) del año seleccionado para balances trimestrales.',
+                },
               ]}
             />
 
@@ -240,6 +279,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   type="button"
                   onClick={() => setWeekRefDate((d) => addDaysToDateKey(d, -7))}
                   aria-label="Semana anterior"
+                  data-guide-key="dash-period-prev"
+                  data-guide-title="Período anterior"
+                  data-guide-tip="Retrocede una semana o un mes en los indicadores y gráficos."
                   className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#CBD7EA] bg-white text-[#1B3861] hover:bg-[#F4F7FC] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
                 >
                   <ChevronLeft className="h-4 w-4" />
@@ -251,6 +293,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   type="button"
                   onClick={() => setWeekRefDate((d) => addDaysToDateKey(d, 7))}
                   aria-label="Semana siguiente"
+                  data-guide-key="dash-period-next"
+                  data-guide-title="Período siguiente"
+                  data-guide-tip="Avanza a la semana o al mes siguiente para consultar sus datos."
                   className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#CBD7EA] bg-white text-[#1B3861] hover:bg-[#F4F7FC] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
                 >
                   <ChevronRight className="h-4 w-4" />
@@ -264,6 +309,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   type="button"
                   onClick={() => shiftMonth(-1)}
                   aria-label="Mes anterior"
+                  data-guide-key="dash-period-prev"
+                  data-guide-title="Período anterior"
+                  data-guide-tip="Retrocede una semana o un mes en los indicadores y gráficos."
                   className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#CBD7EA] bg-white text-[#1B3861] hover:bg-[#F4F7FC] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
                 >
                   <ChevronLeft className="h-4 w-4" />
@@ -272,6 +320,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   aria-label="Mes"
                   value={month}
                   onChange={(e) => setMonth(Number(e.target.value))}
+                  data-guide-key="dash-month-select"
+                  data-guide-title="Seleccionar mes"
+                  data-guide-tip="Elige cualquier mes del año para revisar sus estadísticas."
                   className={cn(fieldClassName, 'h-9 rounded-xl px-3 text-xs font-semibold')}
                 >
                   {MONTH_NAMES_ES.map((mName, idx) => (
@@ -284,6 +335,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   aria-label="Año"
                   value={year}
                   onChange={(e) => setYear(Number(e.target.value))}
+                  data-guide-key="dash-year-select"
+                  data-guide-title="Seleccionar año"
+                  data-guide-tip="Cambia el año consultado en las estadísticas mensuales o trimestrales."
                   className={cn(
                     fieldClassName,
                     'h-9 rounded-xl px-3 text-xs font-semibold font-mono tabular-nums'
@@ -299,6 +353,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   type="button"
                   onClick={() => shiftMonth(1)}
                   aria-label="Mes siguiente"
+                  data-guide-key="dash-period-next"
+                  data-guide-title="Período siguiente"
+                  data-guide-tip="Avanza a la semana o al mes siguiente para consultar sus datos."
                   className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#CBD7EA] bg-white text-[#1B3861] hover:bg-[#F4F7FC] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
                 >
                   <ChevronRight className="h-4 w-4" />
@@ -314,6 +371,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       key={q}
                       type="button"
                       onClick={() => setQuarter(q)}
+                      data-guide-key="dash-quarter-btn"
+                      data-guide-title="Seleccionar trimestre (Q1-Q4)"
+                      data-guide-tip="Elige el trimestre del año (Q1 ene-mar, Q2 abr-jun, Q3 jul-sep, Q4 oct-dic)."
                       className={cn(
                         'px-3 py-1.5 text-xs font-semibold transition-colors',
                         quarter === q
@@ -329,6 +389,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   aria-label="Año del trimestre"
                   value={year}
                   onChange={(e) => setYear(Number(e.target.value))}
+                  data-guide-key="dash-year-select"
+                  data-guide-title="Seleccionar año"
+                  data-guide-tip="Cambia el año consultado en las estadísticas mensuales o trimestrales."
                   className={cn(fieldClassName, 'h-9 px-3 text-xs font-semibold font-mono tabular-nums')}
                 >
                   {[todayYear - 1, todayYear, todayYear + 1].map((y) => (
@@ -349,6 +412,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               aria-label="Modo de fecha de corte"
               value={cutoffMode}
               onChange={(e) => setCutoffMode(e.target.value as CutoffMode)}
+              data-guide-key="dash-cutoff-select"
+              data-guide-title="Modo de cálculo al corte"
+              data-guide-tip="Define hasta qué día se evalúa el cumplimiento: último dato registrado, fecha actual o todo el período."
               className={cn(fieldClassName, 'h-9 px-3 text-xs font-semibold')}
             >
               <option value="last_data">Hasta el último día con datos registrados</option>
@@ -628,6 +694,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('matriz')}
+              data-guide-key="dash-go-matrix"
+              data-guide-title="Ver en matriz mensual"
+              data-guide-tip="Abre la matriz de 1 a 31 días para revisar o completar las entregas pendientes."
               className="text-xs font-semibold text-[#25589D] hover:text-[#1D4680] dark:text-blue-400"
             >
               Ver en matriz
@@ -681,6 +750,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Buscar programa..."
+                data-guide-key="dash-search-input"
+                data-guide-title="Buscar programa"
+                data-guide-tip="Escribe parte del nombre de un programa para filtrarlo al instante en esta tabla."
                 className={cn(fieldClassName, 'h-9 w-full pl-9 pr-3 text-xs')}
               />
             </div>
@@ -688,6 +760,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               aria-label="Filtrar por frecuencia"
               value={freqFilter}
               onChange={(e) => setFreqFilter(e.target.value)}
+              data-guide-key="dash-freq-filter"
+              data-guide-title="Filtrar por frecuencia"
+              data-guide-tip="Muestra solo los programas según su esquema de emisión (L-V, L-S, S, D o especiales)."
               className={cn(fieldClassName, 'h-9 px-2.5 text-xs font-semibold')}
             >
               <option value="ALL">Todas las frecuencias</option>
@@ -708,6 +783,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSort('name')}
+                    data-guide-key="dash-sort-col"
+                    data-guide-title="Ordenar columna"
+                    data-guide-tip="Haz clic en los encabezados de la tabla para ordenar los programas ascendente o descendentemente."
                     className="inline-flex items-center gap-1 hover:text-[#153057] dark:hover:text-slate-100"
                   >
                     Programa <ArrowUpDown className="h-3 w-3" />
@@ -718,6 +796,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSort('scheduled')}
+                    data-guide-key="dash-sort-col"
+                    data-guide-title="Ordenar columna"
+                    data-guide-tip="Haz clic en los encabezados de la tabla para ordenar los programas ascendente o descendentemente."
                     className="inline-flex items-center gap-1 hover:text-[#153057] dark:hover:text-slate-100"
                   >
                     Prog. <ArrowUpDown className="h-3 w-3" />
@@ -727,6 +808,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSort('delivered')}
+                    data-guide-key="dash-sort-col"
+                    data-guide-title="Ordenar columna"
+                    data-guide-tip="Haz clic en los encabezados de la tabla para ordenar los programas ascendente o descendentemente."
                     className="inline-flex items-center gap-1 hover:text-[#153057] dark:hover:text-slate-100"
                   >
                     Entreg. <ArrowUpDown className="h-3 w-3" />
@@ -736,6 +820,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSort('pending')}
+                    data-guide-key="dash-sort-col"
+                    data-guide-title="Ordenar columna"
+                    data-guide-tip="Haz clic en los encabezados de la tabla para ordenar los programas ascendente o descendentemente."
                     className="inline-flex items-center gap-1 hover:text-[#153057] dark:hover:text-slate-100"
                   >
                     Pend. <ArrowUpDown className="h-3 w-3" />
@@ -745,6 +832,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSort('pct')}
+                    data-guide-key="dash-sort-col"
+                    data-guide-title="Ordenar columna"
+                    data-guide-tip="Haz clic en los encabezados de la tabla para ordenar los programas ascendente o descendentemente."
                     className="inline-flex items-center gap-1 hover:text-[#153057] dark:hover:text-slate-100"
                   >
                     Cumplimiento <ArrowUpDown className="h-3 w-3" />

@@ -234,6 +234,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             size="md"
             disabled={generating}
             onClick={() => handleExportPdf('auto')}
+            data-guide-key="reports-generate-pdf"
+            data-guide-title="Generar y guardar PDF"
+            data-guide-tip="Crea el informe PDF con los datos mostrados abajo y lo guarda automáticamente en tu carpeta elegida o mediante descarga."
           >
             <FileText className="h-4 w-4" />
             {dirStatus?.hasConfiguredFolder
@@ -256,9 +259,27 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 value={scope}
                 onChange={setScope}
                 options={[
-                  { id: 'week', label: 'Semanal' },
-                  { id: 'month', label: 'Mensual' },
-                  { id: 'quarter', label: 'Trimestral' },
+                  {
+                    id: 'week',
+                    label: 'Semanal',
+                    guideKey: 'reports-scope-week',
+                    guideTitle: 'Reporte semanal',
+                    guideTip: 'Prepara el balance de una semana específica (lunes a domingo).',
+                  },
+                  {
+                    id: 'month',
+                    label: 'Mensual',
+                    guideKey: 'reports-scope-month',
+                    guideTitle: 'Reporte mensual',
+                    guideTip: 'Genera el informe completo del mes con opción de incluir la matriz horizontal 1–31.',
+                  },
+                  {
+                    id: 'quarter',
+                    label: 'Trimestral',
+                    guideKey: 'reports-scope-quarter',
+                    guideTitle: 'Reporte trimestral',
+                    guideTip: 'Resume tres meses completos (Q1 a Q4) del año seleccionado.',
+                  },
                 ]}
               />
 
@@ -267,6 +288,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setWeekRefDate((d) => addDaysToDateKey(d, -7))}
+                    aria-label="Semana anterior"
+                    data-guide-key="reports-period-prev"
+                    data-guide-title="Período anterior"
+                    data-guide-tip="Retrocede a la semana o mes anterior para el informe."
                     className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#CBD7EA] dark:border-slate-700"
                   >
                     <ChevronLeft className="h-4 w-4" />
@@ -277,6 +302,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setWeekRefDate((d) => addDaysToDateKey(d, 7))}
+                    aria-label="Semana siguiente"
+                    data-guide-key="reports-period-next"
+                    data-guide-title="Período siguiente"
+                    data-guide-tip="Avanza a la semana o mes siguiente para generar el informe."
                     className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#CBD7EA] dark:border-slate-700"
                   >
                     <ChevronRight className="h-4 w-4" />
@@ -289,6 +318,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => shiftMonth(-1)}
+                    aria-label="Mes anterior"
+                    data-guide-key="reports-period-prev"
+                    data-guide-title="Período anterior"
+                    data-guide-tip="Retrocede a la semana o mes anterior para el informe."
                     className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#CBD7EA] dark:border-slate-700"
                   >
                     <ChevronLeft className="h-4 w-4" />
@@ -297,6 +330,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     aria-label="Mes del reporte"
                     value={month}
                     onChange={(e) => setMonth(Number(e.target.value))}
+                    data-guide-key="reports-month-select"
+                    data-guide-title="Mes del reporte"
+                    data-guide-tip="Selecciona el mes cuyo informe PDF deseas exportar."
                     className={cn(fieldClassName, 'h-9 px-2.5 text-xs font-semibold')}
                   >
                     {MONTH_NAMES_ES.map((mName, idx) => (
@@ -309,6 +345,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     aria-label="Año del reporte"
                     value={year}
                     onChange={(e) => setYear(Number(e.target.value))}
+                    data-guide-key="reports-year-select"
+                    data-guide-title="Año del reporte"
+                    data-guide-tip="Cambia el año para consultar o imprimir balances de otros períodos."
                     className={cn(fieldClassName, 'h-9 px-2.5 text-xs font-semibold font-mono tabular-nums')}
                   >
                     {[todayYear - 1, todayYear, todayYear + 1].map((y) => (
@@ -320,6 +359,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => shiftMonth(1)}
+                    aria-label="Mes siguiente"
+                    data-guide-key="reports-period-next"
+                    data-guide-title="Período siguiente"
+                    data-guide-tip="Avanza a la semana o mes siguiente para generar el informe."
                     className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#CBD7EA] dark:border-slate-700"
                   >
                     <ChevronRight className="h-4 w-4" />
@@ -334,6 +377,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       key={q}
                       type="button"
                       onClick={() => setQuarter(q)}
+                      data-guide-key="reports-quarter-btn"
+                      data-guide-title="Trimestre del reporte"
+                      data-guide-tip="Selecciona el trimestre (Q1 a Q4) que abarcará el reporte PDF."
                       className={cn(
                         'h-9 rounded-xl border px-3 text-xs font-semibold',
                         quarter === q
@@ -348,6 +394,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     aria-label="Año trimestral"
                     value={year}
                     onChange={(e) => setYear(Number(e.target.value))}
+                    data-guide-key="reports-year-select"
+                    data-guide-title="Año del reporte"
+                    data-guide-tip="Cambia el año para consultar o imprimir balances de otros períodos."
                     className={cn(fieldClassName, 'h-9 px-2.5 text-xs font-semibold font-mono')}
                   >
                     {[todayYear - 1, todayYear, todayYear + 1].map((y) => (
@@ -394,6 +443,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <button
                     type="button"
                     onClick={handleRecoverFolderHere}
+                    data-guide-key="reports-folder-recover"
+                    data-guide-title="Recuperar permiso de carpeta"
+                    data-guide-tip="Reautoriza la escritura para volver a guardar los PDF directamente en tu carpeta."
                     className="inline-flex items-center gap-1 font-semibold text-[#A33737] hover:text-[#822828] dark:text-red-400 whitespace-nowrap"
                   >
                     <RefreshCw className="h-3 w-3" />
@@ -404,6 +456,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <button
                     type="button"
                     onClick={handleChooseFolderHere}
+                    data-guide-key="reports-folder-choose"
+                    data-guide-title="Elegir o cambiar carpeta"
+                    data-guide-tip="Selecciona la carpeta de tu equipo donde se guardarán automáticamente los PDF."
                     className="font-semibold text-[#25589D] hover:text-[#1D4680] dark:text-blue-400 whitespace-nowrap"
                   >
                     {dirStatus.state === 'valid'
@@ -434,6 +489,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               type="checkbox"
               checked={useSmartLastDataCutoff}
               onChange={(e) => setUseSmartLastDataCutoff(e.target.checked)}
+              data-guide-key="reports-smart-cutoff"
+              data-guide-title="Corte inteligente automático"
+              data-guide-tip="Calcula el cumplimiento hasta la última fecha en que registraste datos, evitando penalizar días futuros."
               className="mt-0.5 h-4 w-4 rounded border-[#CBD7EA] text-[#25589D]"
             />
             <div>
@@ -476,6 +534,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   type="checkbox"
                   checked={includeMonthlyMatrix}
                   onChange={(e) => setIncludeMonthlyMatrix(e.target.checked)}
+                  data-guide-key="reports-include-matrix"
+                  data-guide-title="Incluir matriz diaria en PDF"
+                  data-guide-tip="Añade una página horizontal con la cuadrícula de los días 1 al 31 por cada programa."
                   className="h-4 w-4 rounded border-[#CBD7EA] text-[#25589D]"
                 />
                 Incluir matriz diaria del mes (orientación horizontal)
@@ -486,6 +547,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 type="checkbox"
                 checked={includeSignature}
                 onChange={(e) => setIncludeSignature(e.target.checked)}
+                data-guide-key="reports-include-signature"
+                data-guide-title="Espacio de firma"
+                data-guide-tip="Agrega al pie del informe PDF las líneas de fecha y firma del responsable."
                 className="h-4 w-4 rounded border-[#CBD7EA] text-[#25589D]"
               />
               Incluir espacio para firma del responsable
@@ -501,6 +565,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               size="lg"
               disabled={generating}
               onClick={() => handleExportPdf('picker')}
+              data-guide-key="reports-export-picker"
+              data-guide-title="Guardar en otra carpeta"
+              data-guide-tip="Te deja escoger manualmente una carpeta o nombre diferente para este archivo PDF."
             >
               <FolderOpen className="h-4 w-4 text-[#25589D]" />
               Guardar en otra carpeta...
@@ -512,6 +579,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             size="lg"
             disabled={generating}
             onClick={() => handleExportPdf('download')}
+            data-guide-key="reports-export-download"
+            data-guide-title="Descarga directa del PDF"
+            data-guide-tip="Descarga inmediatamente el reporte PDF hacia tu carpeta de Descargas."
           >
             <Download className="h-4 w-4 text-[#25589D]" />
             Descarga directa
@@ -523,6 +593,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               size="lg"
               disabled={generating}
               onClick={() => handleExportPdf('share')}
+              data-guide-key="reports-export-share"
+              data-guide-title="Compartir PDF"
+              data-guide-tip="Abre el menú del sistema para enviar el archivo PDF por mensajería o correo."
             >
               <Share2 className="h-4 w-4 text-[#25589D]" />
               Compartir

@@ -33,6 +33,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         type="button"
         onClick={install}
         title="Instalar RB Control Musical como aplicación"
+        data-guide-key="pwa-install-btn"
+        data-guide-title="Instalar aplicación"
+        data-guide-tip="Instala RB Control Musical en tu computadora o móvil para abrirla sin internet desde el escritorio."
         className={cn(
           'inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-colors whitespace-nowrap shrink-0',
           onDarkSidebar
@@ -54,6 +57,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           type="button"
           onClick={() => setShowIOSGuide(true)}
           title="Cómo instalar en iPhone o iPad"
+          data-guide-key="pwa-install-ios-btn"
+          data-guide-title="Instalar en iOS"
+          data-guide-tip="Muestra los pasos rápidos para añadir RB Control Musical a la pantalla de inicio en iPhone o iPad."
           className={cn(
             'inline-flex items-center justify-center gap-2 rounded-xl border font-semibold transition-colors whitespace-nowrap shrink-0',
             onDarkSidebar

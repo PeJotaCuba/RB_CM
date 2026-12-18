@@ -325,6 +325,9 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
             variant="primary"
             size="md"
             onClick={() => handleExportJsonBackup('auto')}
+            data-guide-key="settings-quick-backup"
+            data-guide-title="Respaldar ahora"
+            data-guide-tip="Guarda de inmediato una copia completa (.json) con toda la base de datos local."
           >
             <HardDriveDownload className="h-4 w-4" />
             Respaldar ahora
@@ -392,7 +395,14 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
                 onChange={(e) => setNameInput(e.target.value)}
                 className={cn(fieldClassName, 'flex-1')}
               />
-              <RBButton type="submit" variant="primary" size="md">
+              <RBButton
+                type="submit"
+                variant="primary"
+                size="md"
+                data-guide-key="settings-save-name"
+                data-guide-title="Guardar nombre"
+                data-guide-tip="Actualiza el título de la emisora o aplicación que aparece en el menú lateral y los PDF."
+              >
                 <Save className="h-3.5 w-3.5" />
                 Guardar
               </RBButton>
@@ -415,6 +425,9 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
                   key={opt.id}
                   type="button"
                   onClick={() => onThemeChange(opt.id)}
+                  data-guide-key="settings-theme-choice"
+                  data-guide-title="Elegir tema visual"
+                  data-guide-tip="Selecciona modo claro, oscuro o automático según la configuración de tu equipo."
                   className={cn(
                     'flex items-center justify-center gap-2 rounded-xl border py-2.5 text-xs font-semibold transition-colors',
                     theme === opt.id
@@ -507,7 +520,14 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             {dirStatus?.state === 'needs_permission' && (
-              <RBButton variant="primary" size="md" onClick={handleRecoverFolder}>
+              <RBButton
+                variant="primary"
+                size="md"
+                onClick={handleRecoverFolder}
+                data-guide-key="settings-folder-recover"
+                data-guide-title="Recuperar permiso de carpeta"
+                data-guide-tip="Restablece el acceso de escritura para continuar guardando PDFs y respaldos automáticos ahí."
+              >
                 <RefreshCw className="h-4 w-4" />
                 Recuperar permiso de «{dirStatus.pendingFolderName}»
               </RBButton>
@@ -518,6 +538,9 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
                 variant={dirStatus?.state === 'needs_permission' ? 'secondary' : 'primary'}
                 size="md"
                 onClick={handleSelectFolder}
+                data-guide-key="settings-folder-select"
+                data-guide-title="Elegir o cambiar carpeta"
+                data-guide-tip="Selecciona la carpeta local donde se guardarán tus reportes PDF y el respaldo JSON automático."
               >
                 <FolderOpen className="h-4 w-4" />
                 {dirStatus?.state === 'valid'
@@ -529,7 +552,14 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
             )}
 
             {(dirStatus?.state === 'valid' || dirStatus?.state === 'needs_permission') && (
-              <RBButton variant="secondary" size="md" onClick={handleClearFolder}>
+              <RBButton
+                variant="secondary"
+                size="md"
+                onClick={handleClearFolder}
+                data-guide-key="settings-folder-clear"
+                data-guide-title="Quitar carpeta vinculada"
+                data-guide-tip="Desvincula la carpeta fija para exportar archivos mediante descarga estándar."
+              >
                 Quitar carpeta
               </RBButton>
             )}
@@ -625,6 +655,9 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
               type="checkbox"
               checked={autoBackupEnabled}
               onChange={(e) => void handleToggleAutoBackup(e.target.checked)}
+              data-guide-key="settings-auto-backup-toggle"
+              data-guide-title="Respaldo automático en segundo plano"
+              data-guide-tip="Cuando está activo, cada cambio sobrescribe automáticamente el archivo de respaldo JSON en tu carpeta."
               className="h-4 w-4 rounded border-[#CBD7EA] text-[#25589D] focus:ring-[#25589D]"
             />
             <span className="text-xs font-semibold text-[#1B3861] dark:text-slate-200">
@@ -638,6 +671,9 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
             variant="primary"
             size="md"
             onClick={() => handleExportJsonBackup('auto')}
+            data-guide-key="settings-export-json"
+            data-guide-title="Exportar respaldo completo (.json)"
+            data-guide-tip="Genera una copia fechada de toda la información para guardarla como archivo histórico."
           >
             <Download className="h-4 w-4" />
             Exportar Respaldo Completo (.json)
@@ -648,13 +684,23 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
               variant="secondary"
               size="md"
               onClick={() => handleExportJsonBackup('picker')}
+              data-guide-key="settings-export-picker"
+              data-guide-title="Guardar respaldo en otra ruta"
+              data-guide-tip="Elige manualmente dónde guardar este archivo de respaldo JSON."
             >
               <FolderOpen className="h-4 w-4 text-[#25589D]" />
               Guardar respaldo en...
             </RBButton>
           )}
 
-          <RBButton variant="secondary" size="md" onClick={handleExportCurrentMonthCsv}>
+          <RBButton
+            variant="secondary"
+            size="md"
+            onClick={handleExportCurrentMonthCsv}
+            data-guide-key="settings-export-csv"
+            data-guide-title="Exportar mes actual a CSV"
+            data-guide-tip="Genera una hoja de cálculo CSV del mes en curso para abrir en Excel o LibreOffice."
+          >
             <FileSpreadsheet className="h-4 w-4 text-[#25589D]" />
             Exportar {MONTH_NAMES_ES[todayMonth - 1]} (.csv)
           </RBButton>
@@ -670,6 +716,9 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
             variant="secondary"
             size="md"
             onClick={() => fileInputRef.current?.click()}
+            data-guide-key="settings-restore-json"
+            data-guide-title="Restaurar respaldo (.json)"
+            data-guide-tip="Carga un archivo JSON guardado previamente para recuperar o fusionar programas y entregas."
             className="border-[#B4CBE8] bg-[#ECF2FB] text-[#1E4178] hover:bg-[#D9E6F7]"
           >
             <Upload className="h-4 w-4 text-[#25589D]" />
@@ -764,13 +813,23 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
             <span>Base de datos local IndexedDB · RB Control Musical</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <RBButton variant="secondary" size="sm" onClick={handleSeedSampleMonth}>
+            <RBButton
+              variant="secondary"
+              size="sm"
+              onClick={handleSeedSampleMonth}
+              data-guide-key="settings-seed-demo"
+              data-guide-title="Cargar entregas de ejemplo"
+              data-guide-tip="Rellena datos de prueba en el mes actual para explorar las estadísticas y reportes rápidamente."
+            >
               Cargar entregas de demostración ({MONTH_NAMES_ES[todayMonth - 1]})
             </RBButton>
             <RBButton
               variant="dangerOutline"
               size="sm"
               onClick={() => setConfirmClearDeliveries(true)}
+              data-guide-key="settings-clear-deliveries"
+              data-guide-title="Limpiar marcas de entrega"
+              data-guide-tip="Borra todas las entregas marcadas manteniendo intacto tu catálogo de programas."
             >
               <Trash2 className="h-3.5 w-3.5" />
               Limpiar marcas de entrega

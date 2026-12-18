@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AppShell } from './core/components/AppShell';
+import { FirstHoverGuideOverlay } from './core/components/FirstHoverGuideOverlay';
 import {
   FOLDER_GATE_SESSION_SKIP_KEY,
   FolderSetupGate,
@@ -22,7 +23,12 @@ import {
   smartExportFile,
   type DirectoryStatus,
 } from './core/services/fileExportService';
+import {
+  hasCompletedOnboarding,
+  markOnboardingCompleted,
+} from './core/services/onboardingService';
 import type { ViewId } from './core/types';
+import { OnboardingGuideModal } from './modules/producciones/components/OnboardingGuideModal';
 import { ProduccionesModule } from './modules/producciones/ProduccionesModule';
 import { formatFullDateEs, getTodayKey } from './modules/producciones/utils/scheduleUtils';
 
@@ -47,17 +53,19 @@ function RadioControlWorkspace() {
   const [ready, setReady] = useState(false);
   const [initialDirStatus, setInitialDirStatus] = useState<DirectoryStatus | null>(null);
   const [showFolderGate, setShowFolderGate] = useState(false);
+  const [showOnboardingGuide, setShowOnboardingGuide] = useState(false);
   const [activeView, setActiveView] = useState<ViewId>('dashboard');
 
   useAutoBackup(ready);
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([ensureInitialSeed(), getDirectoryStatus()])
-      .then(async ([, dirStatus]) => {
+    Promise.all([ensureInitialSeed(), getDirectoryStatus(), hasCompletedOnboarding()])
+      .then(async ([, dirStatus, onboardingDone]) => {
         if (!mounted) return;
         setInitialDirStatus(dirStatus);
         setShowFolderGate(shouldRequireFolderGate(dirStatus));
+        setShowOnboardingGuide(!onboardingDone);
 
         if (dirStatus.state === 'valid') {
           const [lastAuto, lastMod] = await Promise.all([
@@ -174,33 +182,49 @@ function RadioControlWorkspace() {
     );
   }
 
+  const handleCompleteOnboarding = () => {
+    setShowOnboardingGuide(false);
+    void markOnboardingCompleted();
+  };
+
   return (
-    <AppShell
-      stationName={stationName}
-      activeView={activeView}
-      onNavigate={setActiveView}
-      onToggleTheme={toggleTheme}
-      isDark={isDark}
-      headerSubtitle={todayFormatted}
-    >
-      <ProduccionesModule
-        activeView={activeView}
+    <>
+      <AppShell
         stationName={stationName}
-        onStationNameChange={handleStationNameChange}
-        theme={theme}
-        onThemeChange={setTheme}
-        lastBackupAt={lastBackupAt}
-        lastModifiedAt={lastModifiedAt}
-        autoBackupEnabled={autoBackupEnabled}
-        lastAutoBackupAt={lastAutoBackupAt}
-        autoBackupStatus={autoBackupStatus}
-        autoBackupError={autoBackupError}
-        programs={programs}
-        deliveries={deliveries}
+        activeView={activeView}
         onNavigate={setActiveView}
-        onQuickBackup={handleQuickBackup}
+        onToggleTheme={toggleTheme}
+        isDark={isDark}
+        headerSubtitle={todayFormatted}
+      >
+        <ProduccionesModule
+          activeView={activeView}
+          stationName={stationName}
+          onStationNameChange={handleStationNameChange}
+          theme={theme}
+          onThemeChange={setTheme}
+          lastBackupAt={lastBackupAt}
+          lastModifiedAt={lastModifiedAt}
+          autoBackupEnabled={autoBackupEnabled}
+          lastAutoBackupAt={lastAutoBackupAt}
+          autoBackupStatus={autoBackupStatus}
+          autoBackupError={autoBackupError}
+          programs={programs}
+          deliveries={deliveries}
+          onNavigate={setActiveView}
+          onQuickBackup={handleQuickBackup}
+          onReplayWelcomeTour={() => setShowOnboardingGuide(true)}
+        />
+      </AppShell>
+
+      <OnboardingGuideModal
+        open={showOnboardingGuide}
+        stationName={stationName}
+        onComplete={handleCompleteOnboarding}
       />
-    </AppShell>
+
+      <FirstHoverGuideOverlay active={ready && !showFolderGate && !showOnboardingGuide} />
+    </>
   );
 }
 

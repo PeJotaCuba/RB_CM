@@ -8,7 +8,8 @@ export type ProduccionesViewId =
   | 'agenda'
   | 'catalogo'
   | 'reportes'
-  | 'respaldos';
+  | 'respaldos'
+  | 'guia';
 
 export type ViewId = ProduccionesViewId;
 
@@ -97,7 +98,8 @@ export interface SubViewDefinition {
     | 'CalendarCheck2'
     | 'Radio'
     | 'FileSpreadsheet'
-    | 'HardDriveDownload';
+    | 'HardDriveDownload'
+    | 'HelpCircle';
   mobileQuickNav?: boolean;
 }
 

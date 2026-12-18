@@ -114,7 +114,14 @@ export const SegmentedControl = <T extends string>({
   onChange,
   className,
 }: {
-  options: ReadonlyArray<{ id: T; label: string; icon?: React.ReactNode }>;
+  options: ReadonlyArray<{
+    id: T;
+    label: string;
+    icon?: React.ReactNode;
+    guideKey?: string;
+    guideTitle?: string;
+    guideTip?: string;
+  }>;
   value: T;
   onChange: (next: T) => void;
   className?: string;
@@ -132,6 +139,9 @@ export const SegmentedControl = <T extends string>({
           key={opt.id}
           type="button"
           onClick={() => onChange(opt.id)}
+          data-guide-key={opt.guideKey}
+          data-guide-title={opt.guideTitle}
+          data-guide-tip={opt.guideTip}
           className={cn(
             'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0',
             active

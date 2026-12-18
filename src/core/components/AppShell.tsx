@@ -6,6 +6,7 @@ import {
   FileText,
   Grid3X3,
   HardDriveDownload,
+  HelpCircle,
   Home,
   Layers,
   Menu,
@@ -47,6 +48,8 @@ function ViewIcon({ name, className }: { name: SubViewDefinition['iconName']; cl
       return <FileText className={className} />;
     case 'HardDriveDownload':
       return <HardDriveDownload className={className} />;
+    case 'HelpCircle':
+      return <HelpCircle className={className} />;
   }
 }
 
@@ -117,6 +120,9 @@ export const AppShell: React.FC<AppShellProps> = ({
             onClick={() => setCollapsed((c) => !c)}
             aria-label={collapsed ? 'Expandir menú lateral' : 'Colapsar menú lateral'}
             title={collapsed ? 'Expandir menú' : 'Colapsar menú'}
+            data-guide-key="sidebar-collapse-toggle"
+            data-guide-title={collapsed ? 'Expandir menú lateral' : 'Contraer menú lateral'}
+            data-guide-tip="Amplía o reduce el ancho del menú izquierdo para ganar espacio en pantalla."
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-blue-100/80 hover:bg-white/10 hover:text-white transition-colors"
           >
             {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
@@ -134,6 +140,9 @@ export const AppShell: React.FC<AppShellProps> = ({
                   type="button"
                   onClick={() => handleSelectView(view.id)}
                   title={collapsed ? view.label : undefined}
+                  data-guide-key={`nav-${view.id}`}
+                  data-guide-title={view.label}
+                  data-guide-tip={view.description}
                   className={cn(
                     'w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[13.5px] transition-all text-left',
                     collapsed ? 'justify-center px-0' : '',
@@ -182,6 +191,9 @@ export const AppShell: React.FC<AppShellProps> = ({
             type="button"
             onClick={onToggleTheme}
             title={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+            data-guide-key="sidebar-theme-toggle"
+            data-guide-title={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+            data-guide-tip="Alterna los colores de la aplicación entre modo claro y modo oscuro."
             className={cn(
               'w-full flex items-center gap-2.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-blue-50 hover:bg-white/10 transition-colors',
               collapsed ? 'justify-center px-0' : ''

@@ -155,6 +155,9 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
               variant="primary"
               size="md"
               onClick={() => handleMarkAllDay(selectedDate)}
+              data-guide-key="agenda-mark-all-day"
+              data-guide-title="Marcar todo el día"
+              data-guide-tip="Registra como entregados todos los programas programados de la fecha seleccionada."
             >
               <CalendarCheck className="h-4 w-4" />
               Marcar todo el día
@@ -170,8 +173,20 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
             value={agendaMode}
             onChange={setAgendaMode}
             options={[
-              { id: 'day', label: 'Vista del Día' },
-              { id: 'week', label: 'Resumen Semanal' },
+              {
+                id: 'day',
+                label: 'Vista del Día',
+                guideKey: 'agenda-mode-day',
+                guideTitle: 'Vista del Día',
+                guideTip: 'Muestra la lista detallada de programas para registrar entregas en la fecha elegida.',
+              },
+              {
+                id: 'week',
+                label: 'Resumen Semanal',
+                guideKey: 'agenda-mode-week',
+                guideTitle: 'Resumen Semanal',
+                guideTip: 'Presenta los 7 días de la semana en tarjetas para comparar el avance día a día.',
+              },
             ]}
           />
 
@@ -180,6 +195,9 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
               type="button"
               onClick={() => setSelectedDate((d) => addDaysToDateKey(d, -7))}
               aria-label="Semana anterior"
+              data-guide-key="agenda-prev-week"
+              data-guide-title="Semana anterior"
+              data-guide-tip="Desplaza la agenda 7 días hacia atrás."
               className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#CBD7EA] bg-white text-[#1B3861] hover:bg-[#F4F7FC] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -188,6 +206,9 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
               variant="secondary"
               size="md"
               onClick={() => setSelectedDate(todayKey)}
+              data-guide-key="agenda-today"
+              data-guide-title="Ir a hoy"
+              data-guide-tip="Regresa al día y semana actual."
             >
               Hoy
             </RBButton>
@@ -195,6 +216,9 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
               type="button"
               onClick={() => setSelectedDate((d) => addDaysToDateKey(d, 7))}
               aria-label="Semana siguiente"
+              data-guide-key="agenda-next-week"
+              data-guide-title="Semana siguiente"
+              data-guide-tip="Avanza la agenda 7 días hacia adelante."
               className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#CBD7EA] bg-white text-[#1B3861] hover:bg-[#F4F7FC] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
             >
               <ChevronRight className="h-4 w-4" />
@@ -218,6 +242,9 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
                   setSelectedDate(dt);
                   if (agendaMode === 'week') setAgendaMode('day');
                 }}
+                data-guide-key="agenda-day-pill"
+                data-guide-title="Seleccionar día de la semana"
+                data-guide-tip="Haz clic en cualquier día (L–D) para ver y registrar sus producciones programadas."
                 className={cn(
                   'flex flex-col items-center justify-center rounded-xl min-h-[54px] py-2 transition-colors',
                   isSelected
@@ -297,6 +324,9 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
                   <button
                     type="button"
                     onClick={() => handleToggle(program, selectedDate)}
+                    data-guide-key="agenda-program-toggle"
+                    data-guide-title="Marcar entrega del programa"
+                    data-guide-tip="Haz clic en la tarjeta del programa para alternar su estado entre Entregada y Pendiente."
                     className="flex flex-1 items-center gap-3 text-left min-h-[48px]"
                   >
                     <span
@@ -341,6 +371,9 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
                       })
                     }
                     aria-label={`Notas y estado de ${program.name}`}
+                    data-guide-key="agenda-note-btn"
+                    data-guide-title="Notas y estado especial"
+                    data-guide-tip="Abre opciones para agregar una observación o marcar que el programa no salió al aire."
                     className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#556987] hover:bg-[#E6EEF9] hover:text-[#25589D] dark:text-slate-400 dark:hover:bg-slate-800"
                   >
                     <MessageSquare className="h-4 w-4" />
@@ -381,6 +414,9 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
                       <button
                         type="button"
                         onClick={() => handleToggle(program, selectedDate)}
+                        data-guide-key="agenda-special-toggle"
+                        data-guide-title="Programa especial o eventual"
+                        data-guide-tip="Los programas eventuales (*) solo se cuentan si tuvieron emisión; haz clic para registrar su entrega hoy."
                         className="flex flex-1 items-center gap-3 text-left min-h-[44px]"
                       >
                         <span
@@ -419,6 +455,9 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
                           })
                         }
                         aria-label={`Opciones de ${program.name}`}
+                        data-guide-key="agenda-note-btn"
+                        data-guide-title="Notas y estado especial"
+                        data-guide-tip="Abre opciones para agregar una observación o marcar que el programa no salió al aire."
                         className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#556987] hover:bg-[#E6EEF9] hover:text-[#25589D] dark:text-slate-400 dark:hover:bg-slate-800"
                       >
                         <MessageSquare className="h-4 w-4" />
@@ -497,6 +536,9 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
                     variant="secondary"
                     size="sm"
                     className="flex-1"
+                    data-guide-key="agenda-week-open"
+                    data-guide-title="Abrir detalle del día"
+                    data-guide-tip="Cambia a la vista diaria de esa fecha para revisar o marcar programa por programa."
                     onClick={() => {
                       setSelectedDate(dt);
                       setAgendaMode('day');
@@ -508,6 +550,9 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
                     <RBButton
                       variant="primary"
                       size="sm"
+                      data-guide-key="agenda-week-complete"
+                      data-guide-title="Completar día"
+                      data-guide-tip="Marca como entregadas todas las producciones pendientes de esa fecha."
                       onClick={() => handleMarkAllDay(dt)}
                     >
                       Completar

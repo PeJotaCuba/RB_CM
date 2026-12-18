@@ -4,6 +4,7 @@ import type { DeliveryRecord, Program, ThemePreference, ViewId } from '../../cor
 import { AgendaView } from './views/AgendaView';
 import { CatalogView } from './views/CatalogView';
 import { DashboardView } from './views/DashboardView';
+import { GuideView } from './views/GuideView';
 import { MonthlyMatrixView } from './views/MonthlyMatrixView';
 import { ReportsView } from './views/ReportsView';
 import { SettingsBackupView } from './views/SettingsBackupView';
@@ -24,6 +25,7 @@ interface ProduccionesModuleProps {
   deliveries: DeliveryRecord[];
   onNavigate: (view: ViewId) => void;
   onQuickBackup: () => Promise<void>;
+  onReplayWelcomeTour: () => void;
 }
 
 export const ProduccionesModule: React.FC<ProduccionesModuleProps> = ({
@@ -42,6 +44,7 @@ export const ProduccionesModule: React.FC<ProduccionesModuleProps> = ({
   deliveries,
   onNavigate,
   onQuickBackup,
+  onReplayWelcomeTour,
 }) => {
   switch (activeView) {
     case 'dashboard':
@@ -82,6 +85,13 @@ export const ProduccionesModule: React.FC<ProduccionesModuleProps> = ({
           autoBackupError={autoBackupError}
           programs={programs}
           deliveries={deliveries}
+        />
+      );
+    case 'guia':
+      return (
+        <GuideView
+          onNavigate={onNavigate}
+          onReplayWelcomeTour={onReplayWelcomeTour}
         />
       );
   }
