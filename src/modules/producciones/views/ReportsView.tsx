@@ -222,7 +222,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         filename,
         blob,
         mimeType: 'application/pdf',
-        description: 'Reporte PDF de RB Control Musical',
+        description: 'Reporte PDF de SRG Música',
         extensions: ['.pdf'],
         mode,
       });

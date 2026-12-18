@@ -82,7 +82,7 @@ export const PWAInstallModal: React.FC<{
                   ? 'Instalar en iPhone o iPad'
                   : isAndroid
                   ? 'Instalar en teléfono o tablet Android'
-                  : 'Instalar RB Control Musical'}
+                  : 'Instalar SRG Música'}
               </h3>
               <p className="text-xs text-blue-100/90 mt-0.5">
                 Acceso directo en tu pantalla de inicio y uso 100% sin internet
@@ -161,7 +161,7 @@ export const PWAInstallModal: React.FC<{
                   3
                 </span>
                 <div>
-                  Pulsa <strong className="text-[#153057] dark:text-white">Agregar</strong>. Aparecerá el ícono de RB Control Musical y funcionará sin conexión.
+                  Pulsa <strong className="text-[#153057] dark:text-white">Agregar</strong>. Aparecerá el ícono de SRG Música y funcionará sin conexión.
                 </div>
               </li>
             </ol>
@@ -271,10 +271,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         <button
           type="button"
           onClick={() => void handleInstallClick()}
-          title="Instalar RB Control Musical como aplicación"
+          title="Instalar SRG Música como aplicación"
           data-guide-key="pwa-install-btn"
           data-guide-title="Instalar aplicación"
-          data-guide-tip="Instala RB Control Musical en tu computadora o móvil para abrirla sin internet desde el escritorio."
+          data-guide-tip="Instala SRG Música en tu computadora o móvil para abrirla sin internet desde el escritorio."
           className={cn(
             'inline-flex items-center justify-center gap-1.5 rounded-xl font-semibold transition-colors whitespace-nowrap shrink-0',
             onDarkSidebar
@@ -305,7 +305,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           title={isIOS ? 'Cómo instalar en iPhone o iPad' : 'Cómo instalar en móvil'}
           data-guide-key="pwa-install-mobile-btn"
           data-guide-title="Instalar en móvil"
-          data-guide-tip="Muestra los pasos rápidos para añadir RB Control Musical a la pantalla de inicio en Android o iPhone."
+          data-guide-tip="Muestra los pasos rápidos para añadir SRG Música a la pantalla de inicio en Android o iPhone."
           className={cn(
             'inline-flex items-center justify-center gap-1.5 rounded-xl border font-semibold transition-colors whitespace-nowrap shrink-0',
             onDarkSidebar

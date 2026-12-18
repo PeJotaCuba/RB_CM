@@ -346,7 +346,7 @@ export function computePeriodAnalytics(params: {
   let programsWithDelayCount = 0;
 
   for (const program of programs) {
-    if (typeof program.id !== 'number') continue;
+    if (!program.id) continue;
 
     let scheduled = 0;
     let fullPeriodScheduled = 0;
@@ -517,7 +517,7 @@ export function computeProgramDeliveryDates(params: {
   const results: ProgramDateDetails[] = [];
 
   for (const program of programs) {
-    if (typeof program.id !== 'number') continue;
+    if (!program.id) continue;
 
     let scheduled = 0;
     let delivered = 0;

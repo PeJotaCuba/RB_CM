@@ -162,7 +162,7 @@ export const MondayPendingReportModal: React.FC<MondayPendingReportModalProps> =
         filename,
         blob,
         mimeType: 'application/pdf',
-        description: 'Informe semanal de pendientes RB Control Musical',
+        description: 'Informe semanal de pendientes SRG Música',
         extensions: ['.pdf'],
         mode: 'auto',
       });

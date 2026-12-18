@@ -1,0 +1,452 @@
+import { ConvexError, v } from 'convex/values';
+import type { Id } from './_generated/dataModel';
+import { internalMutation, mutation } from './_generated/server';
+import {
+  DEFAULT_USER_PERMISSIONS,
+  LOCKED_ADMIN_PERMISSIONS,
+  generateSharedClientId,
+  requireProductionUser,
+} from './lib/auth';
+
+const frequencyTypeValidator = v.union(
+  v.literal('L-V'),
+  v.literal('L-S'),
+  v.literal('D-V'),
+  v.literal('L-D'),
+  v.literal('S'),
+  v.literal('D'),
+  v.literal('CUSTOM'),
+  v.literal('ESP')
+);
+
+const deliveryStatusValidator = v.union(
+  v.literal('delivered'),
+  v.literal('pending'),
+  v.literal('no_emission')
+);
+
+/**
+ * Bidirectional delta sync with shared UUIDs (`clientId` for programs,
+ * `programClientId + date` for deliveries), soft-delete tombstones (`deletedAt`),
+ * and Last-Write-Wins per record so offline edits never duplicate or overwrite
+ * newer changes from another device.
+ */
+export const syncBatch = mutation({
+  args: {
+    sessionToken: v.string(),
+    deviceId: v.string(),
+    lastPulledAt: v.optional(v.string()),
+    programs: v.array(
+      v.object({
+        clientId: v.string(),
+        code: v.string(),
+        name: v.string(),
+        frequencyType: frequencyTypeValidator,
+        daysOfWeek: v.array(v.number()),
+        isSpecial: v.boolean(),
+        scheduleTime: v.optional(v.string()),
+        responsible: v.optional(v.string()),
+        notes: v.optional(v.string()),
+        active: v.boolean(),
+        orderIndex: v.number(),
+        createdAt: v.string(),
+        updatedAt: v.string(),
+        deletedAt: v.optional(v.string()),
+      })
+    ),
+    deliveries: v.array(
+      v.object({
+        clientId: v.string(),
+        programClientId: v.string(),
+        date: v.string(),
+        status: deliveryStatusValidator,
+        note: v.optional(v.string()),
+        updatedAt: v.string(),
+        deletedAt: v.optional(v.string()),
+      })
+    ),
+    settings: v.optional(
+      v.object({
+        stationName: v.optional(v.string()),
+        theme: v.optional(v.union(v.literal('light'), v.literal('dark'), v.literal('system'))),
+        onboardingCompleted: v.optional(v.boolean()),
+        mondayAckWeek: v.optional(v.string()),
+        lastBackupAt: v.optional(v.string()),
+        updatedAt: v.string(),
+      })
+    ),
+  },
+  handler: async (ctx, args) => {
+    const { user, device, permissions } = await requireProductionUser(ctx, args.sessionToken);
+    const now = new Date().toISOString();
+    const deviceId = args.deviceId.trim().slice(0, 80);
+
+    try {
+      let appliedPrograms = 0;
+      let appliedDeliveries = 0;
+      let skippedByNewerRemote = 0;
+      const programClientToDocId = new Map<string, Id<'programs'>>();
+
+      // Preload existing programs for this user so we can map shared clientIds accurately
+      const existingPrograms = await ctx.db
+        .query('programs')
+        .withIndex('by_userId', (q) => q.eq('userId', user._id))
+        .collect();
+
+      const existingProgByClientId = new Map<string, (typeof existingPrograms)[number]>();
+      for (const ep of existingPrograms) {
+        let cid = ep.clientId;
+        if (!cid) {
+          cid = `legacy-${ep._id}`;
+          await ctx.db.patch(ep._id, { clientId: cid });
+        }
+        existingProgByClientId.set(cid, { ...ep, clientId: cid });
+        programClientToDocId.set(cid, ep._id);
+      }
+
+      // 1. Push programs (if role has manageCatalog permission)
+      if (args.programs.length > 0 && permissions.manageCatalog) {
+        for (const incoming of args.programs) {
+          const cid = incoming.clientId.trim();
+          if (!cid) continue;
+          const existing = existingProgByClientId.get(cid);
+
+          if (!existing) {
+            const newId = await ctx.db.insert('programs', {
+              userId: user._id,
+              clientId: cid,
+              code: incoming.code,
+              name: incoming.name.trim(),
+              frequencyType: incoming.frequencyType,
+              daysOfWeek: incoming.daysOfWeek,
+              isSpecial: incoming.isSpecial,
+              scheduleTime: incoming.scheduleTime || '',
+              responsible: incoming.responsible || '',
+              notes: incoming.notes || '',
+              active: incoming.active,
+              orderIndex: incoming.orderIndex,
+              deletedAt: incoming.deletedAt,
+              lastDeviceId: deviceId,
+              createdAt: incoming.createdAt || now,
+              updatedAt: incoming.updatedAt || now,
+            });
+            programClientToDocId.set(cid, newId);
+            appliedPrograms += 1;
+          } else {
+            const remoteUpdated = existing.updatedAt || '';
+            const incomingUpdated = incoming.updatedAt || '';
+            if (incomingUpdated > remoteUpdated) {
+              await ctx.db.patch(existing._id, {
+                code: incoming.code || existing.code,
+                name: incoming.name.trim() || existing.name,
+                frequencyType: incoming.frequencyType,
+                daysOfWeek: incoming.daysOfWeek,
+                isSpecial: incoming.isSpecial,
+                scheduleTime: incoming.scheduleTime ?? existing.scheduleTime ?? '',
+                responsible: incoming.responsible ?? existing.responsible ?? '',
+                notes: incoming.notes ?? existing.notes ?? '',
+                active: incoming.active,
+                orderIndex: incoming.orderIndex,
+                deletedAt: incoming.deletedAt,
+                lastDeviceId: deviceId,
+                updatedAt: incomingUpdated,
+              });
+              appliedPrograms += 1;
+            } else {
+              skippedByNewerRemote += 1;
+            }
+          }
+        }
+      }
+
+      // 2. Push deliveries (if role has registerDeliveries permission)
+      if (args.deliveries.length > 0 && permissions.registerDeliveries) {
+        const existingDeliveries = await ctx.db
+          .query('deliveries')
+          .withIndex('by_userId', (q) => q.eq('userId', user._id))
+          .collect();
+
+        const existingDelByKey = new Map<string, (typeof existingDeliveries)[number]>();
+        for (const ed of existingDeliveries) {
+          let progCid = ed.programClientId;
+          if (!progCid) {
+            const matchedProg = existingPrograms.find((p) => p._id === ed.programId);
+            progCid = matchedProg?.clientId || `legacy-${ed.programId}`;
+            await ctx.db.patch(ed._id, {
+              programClientId: progCid,
+              clientId: ed.clientId || `${progCid}__${ed.date}`,
+            });
+          }
+          existingDelByKey.set(`${progCid}__${ed.date}`, {
+            ...ed,
+            programClientId: progCid,
+            clientId: ed.clientId || `${progCid}__${ed.date}`,
+          });
+        }
+
+        for (const incoming of args.deliveries) {
+          const progDocId = programClientToDocId.get(incoming.programClientId);
+          if (!progDocId) continue;
+          const naturalKey = `${incoming.programClientId}__${incoming.date}`;
+          const existing = existingDelByKey.get(naturalKey);
+
+          if (!existing) {
+            await ctx.db.insert('deliveries', {
+              userId: user._id,
+              clientId: incoming.clientId || naturalKey,
+              programId: progDocId,
+              programClientId: incoming.programClientId,
+              date: incoming.date,
+              status: incoming.status,
+              note: incoming.note || '',
+              deletedAt: incoming.deletedAt,
+              lastDeviceId: deviceId,
+              updatedAt: incoming.updatedAt || now,
+            });
+            appliedDeliveries += 1;
+          } else {
+            const remoteUpdated = existing.updatedAt || '';
+            const incomingUpdated = incoming.updatedAt || '';
+            if (incomingUpdated > remoteUpdated) {
+              await ctx.db.patch(existing._id, {
+                programId: progDocId,
+                programClientId: incoming.programClientId,
+                status: incoming.status,
+                note: incoming.note ?? existing.note ?? '',
+                deletedAt: incoming.deletedAt,
+                lastDeviceId: deviceId,
+                updatedAt: incomingUpdated,
+              });
+              appliedDeliveries += 1;
+            } else {
+              skippedByNewerRemote += 1;
+            }
+          }
+        }
+      }
+
+      // 3. Push settings (LWW)
+      const existingSettings = await ctx.db
+        .query('userSettings')
+        .withIndex('by_userId', (q) => q.eq('userId', user._id))
+        .first();
+
+      if (args.settings) {
+        const incomingUpdated = args.settings.updatedAt || now;
+        if (!existingSettings) {
+          await ctx.db.insert('userSettings', {
+            userId: user._id,
+            stationName: (args.settings.stationName || user.stationName || 'SRG Música').trim(),
+            theme: args.settings.theme || 'light',
+            onboardingCompleted: Boolean(args.settings.onboardingCompleted),
+            mondayAckWeek: args.settings.mondayAckWeek,
+            lastBackupAt: args.settings.lastBackupAt,
+            lastDeviceId: deviceId,
+            updatedAt: incomingUpdated,
+          });
+        } else if (incomingUpdated > (existingSettings.updatedAt || '')) {
+          await ctx.db.patch(existingSettings._id, {
+            stationName:
+              args.settings.stationName !== undefined
+                ? args.settings.stationName.trim() || 'SRG Música'
+                : existingSettings.stationName,
+            theme: args.settings.theme ?? existingSettings.theme,
+            onboardingCompleted:
+              args.settings.onboardingCompleted ?? existingSettings.onboardingCompleted,
+            mondayAckWeek: args.settings.mondayAckWeek ?? existingSettings.mondayAckWeek,
+            lastBackupAt: args.settings.lastBackupAt ?? existingSettings.lastBackupAt,
+            lastDeviceId: deviceId,
+            updatedAt: incomingUpdated,
+          });
+        }
+      }
+
+      // 4. Pull canonical state updated after lastPulledAt (or all on first sync)
+      const since = args.lastPulledAt || '';
+      const [allPrograms, allDeliveries, freshSettings] = await Promise.all([
+        ctx.db
+          .query('programs')
+          .withIndex('by_user_order', (q) => q.eq('userId', user._id))
+          .collect(),
+        ctx.db
+          .query('deliveries')
+          .withIndex('by_userId', (q) => q.eq('userId', user._id))
+          .collect(),
+        ctx.db
+          .query('userSettings')
+          .withIndex('by_userId', (q) => q.eq('userId', user._id))
+          .first(),
+      ]);
+
+      const progIdToClientId = new Map<string, string>();
+      const pulledPrograms = [];
+      for (const p of allPrograms) {
+        const cid = p.clientId || `legacy-${p._id}`;
+        progIdToClientId.set(p._id, cid);
+        if (!since || (p.updatedAt || '') > since) {
+          pulledPrograms.push({
+            id: cid,
+            clientId: cid,
+            code: p.code,
+            name: p.name,
+            frequencyType: p.frequencyType,
+            daysOfWeek: p.daysOfWeek,
+            isSpecial: p.isSpecial,
+            scheduleTime: p.scheduleTime || '',
+            responsible: p.responsible || '',
+            notes: p.notes || '',
+            active: p.active,
+            orderIndex: p.orderIndex,
+            deletedAt: p.deletedAt,
+            createdAt: p.createdAt,
+            updatedAt: p.updatedAt,
+          });
+        }
+      }
+
+      const pulledDeliveries = [];
+      for (const d of allDeliveries) {
+        const progCid = d.programClientId || progIdToClientId.get(d.programId) || '';
+        if (!progCid) continue;
+        const cid = d.clientId || `${progCid}__${d.date}`;
+        if (!since || (d.updatedAt || '') > since) {
+          pulledDeliveries.push({
+            id: cid,
+            clientId: cid,
+            programId: progCid,
+            programClientId: progCid,
+            date: d.date,
+            status: d.status,
+            note: d.note || '',
+            deletedAt: d.deletedAt,
+            updatedAt: d.updatedAt,
+          });
+        }
+      }
+
+      // 5. Update device telemetry (NO production titles or contents stored here!)
+      if (device) {
+        await ctx.db.patch(device._id, {
+          lastSeenAt: now,
+          lastSyncAt: now,
+          lastSyncStatus: 'ok',
+          pendingChangesCount: 0,
+          lastSyncError: undefined,
+        });
+      }
+
+      return {
+        ok: true,
+        serverTime: now,
+        appliedPrograms,
+        appliedDeliveries,
+        skippedByNewerRemote,
+        permissions,
+        delta: {
+          programs: pulledPrograms,
+          deliveries: pulledDeliveries,
+          settings: freshSettings
+            ? {
+                stationName: freshSettings.stationName,
+                theme: freshSettings.theme,
+                onboardingCompleted: freshSettings.onboardingCompleted,
+                mondayAckWeek: freshSettings.mondayAckWeek || '',
+                lastBackupAt: freshSettings.lastBackupAt || '',
+                updatedAt: freshSettings.updatedAt,
+              }
+            : null,
+        },
+      };
+    } catch (err) {
+      const message = err instanceof Error ? err.message.slice(0, 220) : 'Error de sincronización';
+      if (device) {
+        await ctx.db.patch(device._id, {
+          lastSeenAt: now,
+          lastSyncStatus: 'error',
+          lastSyncError: message,
+        });
+      }
+      throw new ConvexError(message);
+    }
+  },
+});
+
+export const reportDeviceSyncTelemetry = mutation({
+  args: {
+    sessionToken: v.string(),
+    pendingChangesCount: v.number(),
+    status: v.union(v.literal('ok'), v.literal('pending'), v.literal('error')),
+    errorMessage: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const { device } = await requireProductionUser(ctx, args.sessionToken);
+    if (!device) return { ok: false };
+    const now = new Date().toISOString();
+    await ctx.db.patch(device._id, {
+      lastSeenAt: now,
+      lastSyncStatus: args.status,
+      pendingChangesCount: Math.max(0, Math.min(99999, Math.floor(args.pendingChangesCount))),
+      lastSyncError: args.errorMessage ? args.errorMessage.slice(0, 220) : undefined,
+    });
+    return { ok: true };
+  },
+});
+
+// Idempotent backfill for existing records created before shared UUIDs & rolePermissions
+export const backfillSharedIds = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const now = new Date().toISOString();
+    let updatedPrograms = 0;
+    let updatedDeliveries = 0;
+
+    const programs = await ctx.db.query('programs').collect();
+    const progMap = new Map<string, string>();
+    for (const p of programs) {
+      let cid = p.clientId;
+      if (!cid) {
+        cid = generateSharedClientId();
+        await ctx.db.patch(p._id, { clientId: cid });
+        updatedPrograms += 1;
+      }
+      progMap.set(p._id, cid);
+    }
+
+    const deliveries = await ctx.db.query('deliveries').collect();
+    for (const d of deliveries) {
+      const progCid = d.programClientId || progMap.get(d.programId);
+      if (!progCid) continue;
+      if (!d.programClientId || !d.clientId) {
+        await ctx.db.patch(d._id, {
+          programClientId: progCid,
+          clientId: d.clientId || `${progCid}__${d.date}`,
+        });
+        updatedDeliveries += 1;
+      }
+    }
+
+    const userPermDoc = await ctx.db
+      .query('rolePermissions')
+      .withIndex('by_role', (q) => q.eq('role', 'user'))
+      .first();
+    if (!userPermDoc) {
+      await ctx.db.insert('rolePermissions', {
+        ...DEFAULT_USER_PERMISSIONS,
+        updatedAt: now,
+      });
+    }
+
+    const adminPermDoc = await ctx.db
+      .query('rolePermissions')
+      .withIndex('by_role', (q) => q.eq('role', 'admin'))
+      .first();
+    if (!adminPermDoc) {
+      await ctx.db.insert('rolePermissions', {
+        ...LOCKED_ADMIN_PERMISSIONS,
+        updatedAt: now,
+      });
+    }
+
+    return { ok: true, updatedPrograms, updatedDeliveries };
+  },
+});

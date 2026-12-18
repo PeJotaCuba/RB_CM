@@ -1,5 +1,87 @@
 export type ThemePreference = 'light' | 'dark' | 'system';
 
+export type UserRole = 'admin' | 'user';
+
+export type DeviceType = 'mobile' | 'desktop';
+
+export interface RolePermissions {
+  role: UserRole;
+  registerDeliveries: boolean;
+  manageCatalog: boolean;
+  exportReports: boolean;
+  manageBackups: boolean;
+  viewAnalytics: boolean;
+  manageOwnPin: boolean;
+  updatedAt: string;
+  updatedByUsername?: string;
+}
+
+export const DEFAULT_USER_ROLE_PERMISSIONS: RolePermissions = {
+  role: 'user',
+  registerDeliveries: true,
+  manageCatalog: true,
+  exportReports: true,
+  manageBackups: true,
+  viewAnalytics: true,
+  manageOwnPin: true,
+  updatedAt: new Date(0).toISOString(),
+};
+
+export interface LinkedDeviceSummary {
+  id: string;
+  deviceId: string;
+  deviceType: DeviceType;
+  label: string;
+  platformHint?: string;
+  status: 'active' | 'revoked';
+  registeredAt: string;
+  lastSeenAt: string;
+  lastSyncAt?: string;
+  lastSyncStatus?: 'ok' | 'pending' | 'error' | 'never';
+  pendingChangesCount?: number;
+  lastSyncError?: string;
+  isCurrent?: boolean;
+  revokedAt?: string;
+  revokedByUsername?: string;
+}
+
+export interface DeviceLimitChallenge {
+  unlinkToken: string;
+  deviceType: DeviceType;
+  limit: number;
+  activeDevices: LinkedDeviceSummary[];
+}
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  email?: string;
+  displayName: string;
+  stationName: string;
+  role: UserRole;
+  active: boolean;
+  mustChangePassword?: boolean;
+  createdAt: string;
+  updatedAt: string;
+  lastLoginAt?: string;
+}
+
+export interface ManagedUserSummary extends AuthUser {
+  mobileDeviceCount: number;
+  desktopDeviceCount: number;
+  maxMobileDevices: number;
+  maxDesktopDevices: number;
+}
+
+export interface WorkspaceUserSettings {
+  stationName: string;
+  theme: ThemePreference;
+  onboardingCompleted: boolean;
+  mondayAckWeek: string;
+  lastBackupAt: string;
+  updatedAt?: string;
+}
+
 export type ModuleId = 'producciones';
 
 export type ProduccionesViewId =
@@ -11,7 +93,13 @@ export type ProduccionesViewId =
   | 'respaldos'
   | 'guia';
 
-export type ViewId = ProduccionesViewId;
+export type AdminViewId =
+  | 'admin_users'
+  | 'admin_devices'
+  | 'admin_permissions'
+  | 'admin_sync';
+
+export type ViewId = ProduccionesViewId | AdminViewId;
 
 export type FrequencyType =
   | 'L-V'
@@ -26,7 +114,8 @@ export type FrequencyType =
 export type DeliveryStatus = 'delivered' | 'pending' | 'no_emission';
 
 export interface Program {
-  id?: number;
+  id?: string;
+  clientId?: string;
   code: string;
   name: string;
   frequencyType: FrequencyType;
@@ -37,17 +126,41 @@ export interface Program {
   notes?: string;
   active: boolean;
   orderIndex: number;
+  deletedAt?: string;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface DeliveryRecord {
-  id?: number;
-  programId: number;
+  id?: string;
+  clientId?: string;
+  programId: string;
+  programClientId?: string;
   date: string; // 'YYYY-MM-DD'
   status: DeliveryStatus;
   note?: string;
+  deletedAt?: string;
   updatedAt: string;
+}
+
+export interface SyncQueueEntry {
+  id?: number;
+  userId: string;
+  entityType: 'program' | 'delivery' | 'settings';
+  entityKey: string;
+  op: 'upsert' | 'delete';
+  payload: Record<string, unknown>;
+  updatedAt: string;
+  deviceId: string;
+  attempts: number;
+  lastError?: string;
+}
+
+export interface SyncStatusState {
+  phase: 'idle' | 'syncing' | 'synced' | 'offline' | 'error' | 'revoked';
+  pendingCount: number;
+  lastSyncAt: string | null;
+  lastError: string | null;
 }
 
 export interface SettingEntry<T = unknown> {
@@ -56,7 +169,7 @@ export interface SettingEntry<T = unknown> {
 }
 
 export interface AuditLogEntry {
-  id?: number;
+  id?: string | number;
   action: string;
   details: string;
   timestamp: string;
@@ -67,8 +180,13 @@ export interface RadioControlBackup {
   app: string;
   exportedAt: string;
   stationName: string;
-  programs: Program[];
-  deliveries: DeliveryRecord[];
+  programs: Array<Omit<Program, 'id'> & { id?: string | number }>;
+  deliveries: Array<
+    Omit<DeliveryRecord, 'id' | 'programId'> & {
+      id?: string | number;
+      programId: string | number;
+    }
+  >;
   settings: {
     stationName?: string;
     theme?: ThemePreference;
@@ -99,8 +217,13 @@ export interface SubViewDefinition {
     | 'Radio'
     | 'FileSpreadsheet'
     | 'HardDriveDownload'
-    | 'HelpCircle';
+    | 'HelpCircle'
+    | 'Users'
+    | 'Smartphone'
+    | 'ShieldCheck'
+    | 'RefreshCw';
   mobileQuickNav?: boolean;
+  adminOnly?: boolean;
 }
 
 export interface StationModuleDefinition {

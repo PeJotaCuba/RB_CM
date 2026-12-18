@@ -45,7 +45,7 @@ export function buildMonthlyCsv(params: {
   const rows: string[][] = [header];
 
   programs.forEach((p, index) => {
-    if (typeof p.id !== 'number') return;
+    if (!p.id) return;
     if (!p.active && !dates.some((dt) => delMap.has(`${p.id}_${dt}`))) return;
 
     let scheduled = 0;

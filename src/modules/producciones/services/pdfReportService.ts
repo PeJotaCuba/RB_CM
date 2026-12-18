@@ -75,7 +75,7 @@ export function generateProductionsPdfBlob(options: PdfReportOptions): Blob {
     timeStyle: 'short',
   });
 
-  // Top Header Band - Radio Bayamo Medium-Dark Blue (with deeper red accent for pending-only)
+  // Top Header Band - Medium-Dark Blue (with deeper red accent for pending-only)
   doc.setFillColor(30, 65, 120);
   doc.rect(0, 0, pageWidth, 30, 'F');
   doc.setFillColor(163, 55, 55);
@@ -84,7 +84,11 @@ export function generateProductionsPdfBlob(options: PdfReportOptions): Blob {
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(15);
-  doc.text(`${stationName} · Radio Bayamo`, marginX, 12);
+  doc.text(
+    stationName && stationName !== 'SRG Música' ? `${stationName} · SRG Música` : 'SRG Música',
+    marginX,
+    12
+  );
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
@@ -348,7 +352,7 @@ export function generateProductionsPdfBlob(options: PdfReportOptions): Blob {
     doc.setFontSize(12);
     doc.setTextColor(30, 65, 120);
     doc.text(
-      `${stationName} · Radio Bayamo — Matriz Mensual de Entregas (${MONTH_NAMES_ES[month - 1]} ${year})`,
+      `${stationName && stationName !== 'SRG Música' ? `${stationName} · SRG Música` : 'SRG Música'} — Matriz Mensual de Entregas (${MONTH_NAMES_ES[month - 1]} ${year})`,
       10,
       12
     );

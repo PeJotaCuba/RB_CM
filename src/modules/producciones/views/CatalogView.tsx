@@ -12,13 +12,18 @@ import {
   X,
 } from 'lucide-react';
 import { useToast } from '../../../core/components/ToastProvider';
+import { useAuth } from '../../../core/context/AuthContext';
 import {
   fieldClassName,
   PageHeader,
   RBButton,
   SurfaceCard,
 } from '../../../core/components/ui';
-import { db, logAudit } from '../../../core/db/database';
+import {
+  remoteDeleteProgram,
+  remoteSwapProgramOrder,
+  remoteUpsertProgram,
+} from '../../../core/services/workspaceDataStore';
 import { restoreDefaultCatalog } from '../../../core/db/seed';
 import type { FrequencyType, Program } from '../../../core/types';
 import { cn } from '../../../core/utils/cn';
@@ -39,6 +44,8 @@ const WEEKDAY_CHECKBOXES: Array<{ day: number; short: string; label: string }> =
 ];
 
 export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
+  const { permissions } = useAuth();
+  const canManage = permissions.manageCatalog;
   const { showToast } = useToast();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'active' | 'archived' | 'all'>('active');
@@ -134,7 +141,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
     const now = new Date().toISOString();
 
     if (editingProgram?.id) {
-      await db.programs.update(editingProgram.id, {
+      await remoteUpsertProgram({
+        id: editingProgram.id,
+        code: editingProgram.code,
         name: cleanName,
         frequencyType,
         daysOfWeek: isSpecial ? [] : [...daysOfWeek],
@@ -143,9 +152,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
         responsible: responsible.trim(),
         notes: notes.trim(),
         active,
-        updatedAt: now,
       });
-      await logAudit('program_update', `Programa actualizado: ${cleanName}`);
       showToast({
         title: 'Programa actualizado',
         description: cleanName,
@@ -154,7 +161,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
     } else {
       const maxOrder = programs.reduce((acc, p) => Math.max(acc, p.orderIndex || 0), 0);
       const nextOrder = maxOrder + 1;
-      await db.programs.add({
+      await remoteUpsertProgram({
         code: `PRG-${String(nextOrder).padStart(3, '0')}`,
         name: cleanName,
         frequencyType,
@@ -164,11 +171,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
         responsible: responsible.trim(),
         notes: notes.trim(),
         active,
-        orderIndex: nextOrder,
-        createdAt: now,
-        updatedAt: now,
       });
-      await logAudit('program_create', `Nuevo programa creado: ${cleanName}`);
       showToast({
         title: 'Programa creado',
         description: cleanName,
@@ -182,14 +185,18 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
   const handleToggleActive = async (p: Program) => {
     if (!p.id) return;
     const nextActive = !p.active;
-    await db.programs.update(p.id, {
+    await remoteUpsertProgram({
+      id: p.id,
+      code: p.code,
+      name: p.name,
+      frequencyType: p.frequencyType,
+      daysOfWeek: p.daysOfWeek,
+      isSpecial: p.isSpecial,
+      scheduleTime: p.scheduleTime,
+      responsible: p.responsible,
+      notes: p.notes,
       active: nextActive,
-      updatedAt: new Date().toISOString(),
     });
-    await logAudit(
-      nextActive ? 'program_reactivate' : 'program_archive',
-      `${p.name} (${nextActive ? 'reactivado' : 'archivado'})`
-    );
     showToast({
       title: nextActive ? 'Programa reactivado' : 'Programa archivado',
       description: nextActive
@@ -206,25 +213,14 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
 
     const other = filteredPrograms[swapIdx];
     if (!program.id || !other.id) return;
-
-    const orderA = program.orderIndex;
-    const orderB = other.orderIndex;
-
-    await db.transaction('rw', db.programs, async () => {
-      await db.programs.update(program.id!, { orderIndex: orderB });
-      await db.programs.update(other.id!, { orderIndex: orderA });
-    });
+    await remoteSwapProgramOrder(program.id, other.id);
   };
 
   const handleDeleteProgram = async () => {
     if (!deleteTarget?.id) return;
     const targetId = deleteTarget.id;
     const targetName = deleteTarget.name;
-    await db.transaction('rw', db.programs, db.deliveries, db.auditLog, async () => {
-      await db.deliveries.where('programId').equals(targetId).delete();
-      await db.programs.delete(targetId);
-      await logAudit('program_delete', `Programa eliminado: ${targetName}`);
-    });
+    await remoteDeleteProgram(targetId, targetName);
     setDeleteTarget(null);
     showToast({
       title: 'Programa eliminado',
@@ -256,32 +252,34 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
     <div className="space-y-4">
       <PageHeader
         title="Catálogo de programas"
-        subtitle={`${activeCount} activos de ${programs.length} programas registrados en Radio Bayamo`}
+        subtitle={`${activeCount} activos de ${programs.length} programas registrados en tu cuenta${!canManage ? ' (Solo lectura)' : ''}`}
         actions={
-          <>
-            <RBButton
-              variant="secondary"
-              size="md"
-              onClick={handleRestoreDefaults}
-              data-guide-key="catalog-restore-defaults"
-              data-guide-title="Completar catálogo base"
-              data-guide-tip="Agrega únicamente los programas predeterminados de Radio Bayamo que falten en tu lista."
-            >
-              <RotateCcw className="h-3.5 w-3.5 text-[#25589D]" />
-              Completar catálogo base
-            </RBButton>
-            <RBButton
-              variant="primary"
-              size="md"
-              onClick={openCreateModal}
-              data-guide-key="catalog-new-program"
-              data-guide-title="Nuevo programa"
-              data-guide-tip="Abre el formulario para añadir un nuevo programa musical con su frecuencia, horario y responsable."
-            >
-              <Plus className="h-4 w-4" />
-              Nuevo programa
-            </RBButton>
-          </>
+          canManage ? (
+            <>
+              <RBButton
+                variant="secondary"
+                size="md"
+                onClick={handleRestoreDefaults}
+                data-guide-key="catalog-restore-defaults"
+                data-guide-title="Completar catálogo base"
+                data-guide-tip="Agrega los programas del catálogo base que aún falten en tu lista."
+              >
+                <RotateCcw className="h-3.5 w-3.5 text-[#25589D]" />
+                Completar catálogo base
+              </RBButton>
+              <RBButton
+                variant="primary"
+                size="md"
+                onClick={openCreateModal}
+                data-guide-key="catalog-new-program"
+                data-guide-title="Nuevo programa"
+                data-guide-tip="Abre el formulario para añadir un nuevo programa musical con su frecuencia, horario y responsable."
+              >
+                <Plus className="h-4 w-4" />
+                Nuevo programa
+              </RBButton>
+            </>
+          ) : undefined
         }
       />
 
@@ -361,7 +359,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        disabled={index === 0}
+                        disabled={!canManage || index === 0}
                         onClick={() => handleMove(prog, 'up')}
                         aria-label={`Subir ${prog.name}`}
                         data-guide-key="catalog-move"
@@ -373,7 +371,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                       </button>
                       <button
                         type="button"
-                        disabled={index === filteredPrograms.length - 1}
+                        disabled={!canManage || index === filteredPrograms.length - 1}
                         onClick={() => handleMove(prog, 'down')}
                         aria-label={`Bajar ${prog.name}`}
                         data-guide-key="catalog-move"
@@ -411,45 +409,49 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
                     </span>
                   </td>
                   <td className="py-2.5 px-4 text-right">
-                    <div className="inline-flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(prog)}
-                        title="Editar programa"
-                        data-guide-key="catalog-edit"
-                        data-guide-title="Editar programa"
-                        data-guide-tip="Modifica el nombre, frecuencia de días, horario o responsable del programa."
-                        className="flex h-9 w-9 items-center justify-center rounded-lg text-[#556987] hover:bg-[#E6EEF9] hover:text-[#25589D] dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-400"
-                      >
-                        <Edit3 className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleActive(prog)}
-                        title={prog.active ? 'Archivar programa' : 'Reactivar programa'}
-                        data-guide-key="catalog-toggle-active"
-                        data-guide-title={prog.active ? 'Archivar programa' : 'Reactivar programa'}
-                        data-guide-tip="Archiva temporalmente sin borrar su historial pasado, o reactiva un programa archivado."
-                        className="flex h-9 w-9 items-center justify-center rounded-lg text-[#556987] hover:bg-[#E6EEF9] hover:text-[#1E4178] dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-300"
-                      >
-                        {prog.active ? (
-                          <Archive className="h-4 w-4" />
-                        ) : (
-                          <ArchiveRestore className="h-4 w-4" />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeleteTarget(prog)}
-                        title="Eliminar definitivamente"
-                        data-guide-key="catalog-delete"
-                        data-guide-title="Eliminar programa"
-                        data-guide-tip="Borra el programa y sus registros de entrega. Si quieres conservar las estadísticas, usa Archivar."
-                        className="flex h-9 w-9 items-center justify-center rounded-lg text-[#7E90AC] hover:bg-[#FBECEC] hover:text-[#A33737] dark:hover:bg-red-950/50 dark:hover:text-red-400"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
+                    {canManage ? (
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(prog)}
+                          title="Editar programa"
+                          data-guide-key="catalog-edit"
+                          data-guide-title="Editar programa"
+                          data-guide-tip="Modifica el nombre, frecuencia de días, horario o responsable del programa."
+                          className="flex h-9 w-9 items-center justify-center rounded-lg text-[#556987] hover:bg-[#E6EEF9] hover:text-[#25589D] dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-400"
+                        >
+                          <Edit3 className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleActive(prog)}
+                          title={prog.active ? 'Archivar programa' : 'Reactivar programa'}
+                          data-guide-key="catalog-toggle-active"
+                          data-guide-title={prog.active ? 'Archivar programa' : 'Reactivar programa'}
+                          data-guide-tip="Archiva temporalmente sin borrar su historial pasado, o reactiva un programa archivado."
+                          className="flex h-9 w-9 items-center justify-center rounded-lg text-[#556987] hover:bg-[#E6EEF9] hover:text-[#1E4178] dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-300"
+                        >
+                          {prog.active ? (
+                            <Archive className="h-4 w-4" />
+                          ) : (
+                            <ArchiveRestore className="h-4 w-4" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(prog)}
+                          title="Eliminar definitivamente"
+                          data-guide-key="catalog-delete"
+                          data-guide-title="Eliminar programa"
+                          data-guide-tip="Borra el programa y sus registros de entrega. Si quieres conservar las estadísticas, usa Archivar."
+                          className="flex h-9 w-9 items-center justify-center rounded-lg text-[#7E90AC] hover:bg-[#FBECEC] hover:text-[#A33737] dark:hover:bg-red-950/50 dark:hover:text-red-400"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-[#7E90AC]">Solo lectura</span>
+                    )}
                   </td>
                 </tr>
               ))}

@@ -10,6 +10,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useToast } from '../../../core/components/ToastProvider';
+import { useAuth } from '../../../core/context/AuthContext';
 import {
   PageHeader,
   RBButton,
@@ -46,6 +47,8 @@ interface AgendaViewProps {
 }
 
 export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) => {
+  const { permissions } = useAuth();
+  const canEdit = permissions.registerDeliveries;
   const { showToast } = useToast();
   const todayKey = getTodayKey();
 
@@ -74,13 +77,13 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
 
   const scheduledForSelectedDay = useMemo(() => {
     return programs.filter((p) => {
-      if (typeof p.id !== 'number' || !p.active) return false;
+      if (!p.id || !p.active) return false;
       return isFixedScheduledDay(p, selectedDate);
     });
   }, [programs, selectedDate]);
 
   const specialPrograms = useMemo(() => {
-    return programs.filter((p) => typeof p.id === 'number' && p.active && p.isSpecial);
+    return programs.filter((p) => Boolean(p.id) && p.active && p.isSpecial);
   }, [programs]);
 
   const dayCounts = useMemo(() => {
@@ -96,7 +99,15 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
   }, [scheduledForSelectedDay, deliveryMap, selectedDate]);
 
   const handleToggle = async (program: Program, date: string) => {
-    if (typeof program.id !== 'number') return;
+    if (!program.id) return;
+    if (!canEdit) {
+      showToast({
+        title: 'Solo lectura',
+        description: 'El administrador deshabilitó el registro de entregas para tu rol.',
+        variant: 'warning',
+      });
+      return;
+    }
     const rec = deliveryMap.get(`${program.id}_${date}`);
     if (rec?.status === 'no_emission') {
       setDetailTarget({
@@ -122,6 +133,14 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
   };
 
   const handleMarkAllDay = async (date: string) => {
+    if (!canEdit) {
+      showToast({
+        title: 'Solo lectura',
+        description: 'El administrador deshabilitó el registro de entregas para tu rol.',
+        variant: 'warning',
+      });
+      return;
+    }
     const { count, snapshots } = await markDayForScheduledPrograms(date, programs, 'delivered');
     if (count === 0) {
       showToast({
@@ -150,7 +169,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
           weekRange.end
         )}`}
         actions={
-          agendaMode === 'day' && scheduledForSelectedDay.length > 0 ? (
+          canEdit && agendaMode === 'day' && scheduledForSelectedDay.length > 0 ? (
             <RBButton
               variant="primary"
               size="md"
@@ -475,7 +494,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ programs, deliveries }) 
           {weekDates.map((dt) => {
             const dowName = WEEKDAY_NAMES_ES[getDayOfWeek(dt)];
             const dayProgs = programs.filter(
-              (p) => typeof p.id === 'number' && p.active && isFixedScheduledDay(p, dt)
+              (p) => Boolean(p.id) && p.active && isFixedScheduledDay(p, dt)
             );
             let sched = 0;
             let deliv = 0;

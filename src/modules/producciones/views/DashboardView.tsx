@@ -200,7 +200,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   return (
     <div className="space-y-5 pb-20 sm:pb-0">
-      {/* Workspace Header matching Radio Bayamo reference */}
+      {/* Workspace Header */}
       <PageHeader
         title="Resumen de producciones musicales"
         subtitle={todayFormatted}

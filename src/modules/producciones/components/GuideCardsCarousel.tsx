@@ -36,7 +36,7 @@ export const GUIDE_CARDS: GuideCardStep[] = [
     kicker: 'Tarjeta 1 de 5 · Visión general y estadísticas',
     title: 'Controla el cumplimiento diario y accede a las estadísticas en Inicio',
     summary:
-      'RB Control Musical centraliza el seguimiento de las producciones musicales entregadas en Radio Bayamo y funciona 100% sin conexión a internet.',
+      'SRG Música centraliza el seguimiento de las producciones musicales entregadas con sincronización inmediata entre móvil y PC, además de caché offline.',
     points: [
       {
         label: 'Indicadores interactivos al instante',
@@ -136,7 +136,7 @@ export const GUIDE_CARDS: GuideCardStep[] = [
             </span>
             <div className="min-w-0">
               <p className="text-[11px] font-bold text-[#153057] dark:text-slate-100 truncate">
-                Buenos Días Bayamo
+                Matinal Musical
               </p>
               <p className="text-[10px] text-[#465B7C] dark:text-slate-400">
                 Clic o toque = Entregada
@@ -242,7 +242,7 @@ export const GUIDE_CARDS: GuideCardStep[] = [
     kicker: 'Tarjeta 4 de 5 · Programas y Reportes PDF',
     title: 'Organiza el catálogo de programas y exporta informes PDF',
     summary:
-      'Mantén actualizada la parrilla de Radio Bayamo y genera reportes listos para imprimir o archivar en segundos.',
+      'Mantén actualizada tu parrilla de programas y genera reportes listos para imprimir o archivar en segundos.',
     points: [
       {
         label: 'Catálogo de programas flexible',
@@ -268,7 +268,7 @@ export const GUIDE_CARDS: GuideCardStep[] = [
             <Radio className="h-4 w-4 text-[#25589D] shrink-0" />
             <div className="min-w-0">
               <p className="text-[11px] font-bold text-[#153057] dark:text-slate-100 truncate">
-                Catálogo de Radio Bayamo
+                Catálogo de programas
               </p>
               <p className="text-[10px] text-[#556987] dark:text-slate-400">
                 L-V · L-S · S · D · Personalizado · *
@@ -302,7 +302,7 @@ export const GUIDE_CARDS: GuideCardStep[] = [
     kicker: 'Tarjeta 5 de 5 · Carpeta, respaldo automático y ayudas',
     title: 'Respaldo automático en carpeta local y ayuda disponible siempre',
     summary:
-      'Tu información queda protegida en tu propio equipo sin depender de internet ni servidores externos.',
+      'Tus datos se sincronizan en tiempo real entre dispositivos y además quedan protegidos con respaldos locales en tu equipo.',
     points: [
       {
         label: 'Respaldo JSON automático en segundo plano',

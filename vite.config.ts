@@ -2,22 +2,42 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
-import {defineConfig} from 'vite';
-import {VitePWA} from 'vite-plugin-pwa';
+import { defineConfig } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
+
+function resolvePublicConvexUrl(): string {
+  const fromEnv = process.env.VITE_CONVEX_URL || process.env.CONVEX_URL || '';
+  if (fromEnv.trim().startsWith('https://')) {
+    return fromEnv.trim().replace(/\/$/, '');
+  }
+  return '';
+}
 
 export default defineConfig(() => {
+  const publicConvexUrl = resolvePublicConvexUrl();
+
   return {
+    define: {
+      __PUBLIC_CONVEX_URL__: JSON.stringify(publicConvexUrl),
+    },
     plugins: [
       react(),
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: [
+          'icon.svg',
+          'apple-touch-icon.png',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'pwa-maskable-512x512.png',
+        ],
         manifest: {
           id: '/',
-          name: 'RB Control Musical',
-          short_name: 'RB Control',
-          description: 'Control diario y mensual de producciones musicales de Radio Bayamo (Offline-First).',
+          name: 'SRG Música',
+          short_name: 'SRG Música',
+          description:
+            'Plataforma de control diario, mensual y reportes de producciones musicales con sincronización en tiempo real.',
           theme_color: '#1E4178',
           background_color: '#F4F7FC',
           display: 'standalone',
@@ -94,7 +114,7 @@ export default defineConfig(() => {
           const srcAssets = path.resolve(__dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+            fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
           }
         },
       },

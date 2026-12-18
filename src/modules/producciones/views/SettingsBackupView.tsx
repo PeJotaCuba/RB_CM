@@ -26,7 +26,11 @@ import {
   RBButton,
   SurfaceCard,
 } from '../../../core/components/ui';
-import { db, setSetting } from '../../../core/db/database';
+import { LinkedDevicesCard } from '../../../core/components/LinkedDevicesCard';
+import { PasswordChangeCard } from '../../../core/components/PasswordChangeCard';
+import { useAuth } from '../../../core/context/AuthContext';
+import { setSetting } from '../../../core/db/database';
+import { remoteClearAllDeliveries } from '../../../core/services/workspaceDataStore';
 import { useOnlineStatus } from '../../../core/hooks/useOnlineStatus';
 import { usePWAInstall } from '../../../core/hooks/usePWAInstall';
 import {
@@ -84,6 +88,7 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
   programs,
   deliveries,
 }) => {
+  const { permissions } = useAuth();
   const { showToast } = useToast();
   const isOnline = useOnlineStatus();
   const { swReady: liveSwReady } = usePWAInstall();
@@ -160,7 +165,7 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
 
   const handleSaveStationName = async (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = nameInput.trim() || 'RB Control Musical';
+    const clean = nameInput.trim() || 'SRG Música';
     await onStationNameChange(clean);
     showToast({
       title: 'Nombre actualizado',
@@ -234,7 +239,7 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
       filename,
       blob,
       mimeType: 'application/json',
-      description: 'Respaldo RB Control Musical (.json)',
+      description: 'Respaldo SRG Música (.json)',
       extensions: ['.json'],
       mode,
     });
@@ -307,7 +312,7 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
   };
 
   const handleClearAllDeliveries = async () => {
-    await db.deliveries.clear();
+    await remoteClearAllDeliveries();
     await setSetting('lastModifiedAt', new Date().toISOString());
     setConfirmClearDeliveries(false);
     showToast({
@@ -321,21 +326,27 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
     <div className="space-y-5 max-w-5xl">
       <PageHeader
         title="Respaldos y configuración"
-        subtitle="Gestión de copias de seguridad, carpeta local de Radio Bayamo y preferencias"
+        subtitle="Gestión de respaldos, carpeta local, contraseña/PIN y preferencias de SRG Música"
         actions={
-          <RBButton
-            variant="primary"
-            size="md"
-            onClick={() => handleExportJsonBackup('auto')}
-            data-guide-key="settings-quick-backup"
-            data-guide-title="Respaldar ahora"
-            data-guide-tip="Guarda de inmediato una copia completa (.json) con toda la base de datos local."
-          >
-            <HardDriveDownload className="h-4 w-4" />
-            Respaldar ahora
-          </RBButton>
+          permissions.manageBackups ? (
+            <RBButton
+              variant="primary"
+              size="md"
+              onClick={() => handleExportJsonBackup('auto')}
+              data-guide-key="settings-quick-backup"
+              data-guide-title="Respaldar ahora"
+              data-guide-tip="Guarda de inmediato una copia completa (.json) con toda la base de datos local."
+            >
+              <HardDriveDownload className="h-4 w-4" />
+              Respaldar ahora
+            </RBButton>
+          ) : undefined
         }
       />
+
+      {permissions.manageOwnPin && <PasswordChangeCard />}
+
+      <LinkedDevicesCard />
 
       {/* Smart Backup Status Banner */}
       <section
@@ -668,65 +679,71 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
           </label>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <RBButton
-            variant="primary"
-            size="md"
-            onClick={() => handleExportJsonBackup('auto')}
-            data-guide-key="settings-export-json"
-            data-guide-title="Exportar respaldo completo (.json)"
-            data-guide-tip="Genera una copia fechada de toda la información para guardarla como archivo histórico."
-          >
-            <Download className="h-4 w-4" />
-            Exportar Respaldo Completo (.json)
-          </RBButton>
+        {permissions.manageBackups ? (
+          <div className="flex flex-wrap items-center gap-2.5">
+            <RBButton
+              variant="primary"
+              size="md"
+              onClick={() => handleExportJsonBackup('auto')}
+              data-guide-key="settings-export-json"
+              data-guide-title="Exportar respaldo completo (.json)"
+              data-guide-tip="Genera una copia fechada de toda la información para guardarla como archivo histórico."
+            >
+              <Download className="h-4 w-4" />
+              Exportar Respaldo Completo (.json)
+            </RBButton>
 
-          {dirStatus?.supportedSavePicker && (
+            {dirStatus?.supportedSavePicker && (
+              <RBButton
+                variant="secondary"
+                size="md"
+                onClick={() => handleExportJsonBackup('picker')}
+                data-guide-key="settings-export-picker"
+                data-guide-title="Guardar respaldo en otra ruta"
+                data-guide-tip="Elige manualmente dónde guardar este archivo de respaldo JSON."
+              >
+                <FolderOpen className="h-4 w-4 text-[#25589D]" />
+                Guardar respaldo en...
+              </RBButton>
+            )}
+
             <RBButton
               variant="secondary"
               size="md"
-              onClick={() => handleExportJsonBackup('picker')}
-              data-guide-key="settings-export-picker"
-              data-guide-title="Guardar respaldo en otra ruta"
-              data-guide-tip="Elige manualmente dónde guardar este archivo de respaldo JSON."
+              onClick={handleExportCurrentMonthCsv}
+              data-guide-key="settings-export-csv"
+              data-guide-title="Exportar mes actual a CSV"
+              data-guide-tip="Genera una hoja de cálculo CSV del mes en curso para abrir en Excel o LibreOffice."
             >
-              <FolderOpen className="h-4 w-4 text-[#25589D]" />
-              Guardar respaldo en...
+              <FileSpreadsheet className="h-4 w-4 text-[#25589D]" />
+              Exportar {MONTH_NAMES_ES[todayMonth - 1]} (.csv)
             </RBButton>
-          )}
 
-          <RBButton
-            variant="secondary"
-            size="md"
-            onClick={handleExportCurrentMonthCsv}
-            data-guide-key="settings-export-csv"
-            data-guide-title="Exportar mes actual a CSV"
-            data-guide-tip="Genera una hoja de cálculo CSV del mes en curso para abrir en Excel o LibreOffice."
-          >
-            <FileSpreadsheet className="h-4 w-4 text-[#25589D]" />
-            Exportar {MONTH_NAMES_ES[todayMonth - 1]} (.csv)
-          </RBButton>
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,application/json"
-            onChange={handleFileSelected}
-            className="hidden"
-          />
-          <RBButton
-            variant="secondary"
-            size="md"
-            onClick={() => fileInputRef.current?.click()}
-            data-guide-key="settings-restore-json"
-            data-guide-title="Restaurar respaldo (.json)"
-            data-guide-tip="Carga un archivo JSON guardado previamente para recuperar o fusionar programas y entregas."
-            className="border-[#B4CBE8] bg-[#ECF2FB] text-[#1E4178] hover:bg-[#D9E6F7]"
-          >
-            <Upload className="h-4 w-4 text-[#25589D]" />
-            Restaurar desde respaldo (.json)
-          </RBButton>
-        </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={handleFileSelected}
+              className="hidden"
+            />
+            <RBButton
+              variant="secondary"
+              size="md"
+              onClick={() => fileInputRef.current?.click()}
+              data-guide-key="settings-restore-json"
+              data-guide-title="Restaurar respaldo (.json)"
+              data-guide-tip="Carga un archivo JSON guardado previamente para recuperar o fusionar programas y entregas."
+              className="border-[#B4CBE8] bg-[#ECF2FB] text-[#1E4178] hover:bg-[#D9E6F7]"
+            >
+              <Upload className="h-4 w-4 text-[#25589D]" />
+              Restaurar desde respaldo (.json)
+            </RBButton>
+          </div>
+        ) : (
+          <p className="rounded-xl border border-[#DCE4F0] dark:border-slate-800 bg-[#F4F7FC] dark:bg-slate-950/60 px-3.5 py-2.5 text-xs text-[#556987] dark:text-slate-400">
+            El administrador ha restringido la exportación/restauración manual de respaldos para tu rol. El respaldo automático local sigue protegiendo tus cambios.
+          </p>
+        )}
 
         {/* Backup Validation Preview */}
         {backupPreview && (
@@ -812,31 +829,33 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
         <div className="border-t border-[#EDF2FA] dark:border-slate-800 pt-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs text-[#556987] dark:text-slate-400">
             <Database className="h-4 w-4 text-[#25589D]" />
-            <span>Base de datos local IndexedDB · RB Control Musical</span>
+            <span>Sincronización en tiempo real + caché offline · SRG Música</span>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <RBButton
-              variant="secondary"
-              size="sm"
-              onClick={handleSeedSampleMonth}
-              data-guide-key="settings-seed-demo"
-              data-guide-title="Cargar entregas de ejemplo"
-              data-guide-tip="Rellena datos de prueba en el mes actual para explorar las estadísticas y reportes rápidamente."
-            >
-              Cargar entregas de demostración ({MONTH_NAMES_ES[todayMonth - 1]})
-            </RBButton>
-            <RBButton
-              variant="dangerOutline"
-              size="sm"
-              onClick={() => setConfirmClearDeliveries(true)}
-              data-guide-key="settings-clear-deliveries"
-              data-guide-title="Limpiar marcas de entrega"
-              data-guide-tip="Borra todas las entregas marcadas manteniendo intacto tu catálogo de programas."
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Limpiar marcas de entrega
-            </RBButton>
-          </div>
+          {permissions.registerDeliveries && (
+            <div className="flex flex-wrap items-center gap-2">
+              <RBButton
+                variant="secondary"
+                size="sm"
+                onClick={handleSeedSampleMonth}
+                data-guide-key="settings-seed-demo"
+                data-guide-title="Cargar entregas de ejemplo"
+                data-guide-tip="Rellena datos de prueba en el mes actual para explorar las estadísticas y reportes rápidamente."
+              >
+                Cargar entregas de demostración ({MONTH_NAMES_ES[todayMonth - 1]})
+              </RBButton>
+              <RBButton
+                variant="dangerOutline"
+                size="sm"
+                onClick={() => setConfirmClearDeliveries(true)}
+                data-guide-key="settings-clear-deliveries"
+                data-guide-title="Limpiar marcas de entrega"
+                data-guide-tip="Borra todas las entregas marcadas manteniendo intacto tu catálogo de programas."
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Limpiar marcas de entrega
+              </RBButton>
+            </div>
+          )}
         </div>
       </SurfaceCard>
 

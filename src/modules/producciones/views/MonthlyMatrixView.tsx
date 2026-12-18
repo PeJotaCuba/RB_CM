@@ -13,6 +13,7 @@ import {
   Search,
 } from 'lucide-react';
 import { useToast } from '../../../core/components/ToastProvider';
+import { useAuth } from '../../../core/context/AuthContext';
 import {
   fieldClassName,
   PageHeader,
@@ -58,6 +59,9 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
   programs,
   deliveries,
 }) => {
+  const { permissions } = useAuth();
+  const canEdit = permissions.registerDeliveries;
+  const canExport = permissions.exportReports;
   const { showToast } = useToast();
   const todayKey = getTodayKey();
   const [todayYear, todayMonth] = todayKey.split('-').map(Number);
@@ -115,7 +119,7 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
   const rowSummaries = useMemo(() => {
     return programs
       .filter((p) => {
-        if (typeof p.id !== 'number') return false;
+        if (!p.id) return false;
         const hasMonthData = monthDates.some((dt) => deliveryMap.has(`${p.id}_${dt}`));
         if (!p.active && !hasMonthData) return false;
         return true;
@@ -179,7 +183,15 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
   };
 
   const handleCellToggle = async (program: Program, date: string) => {
-    if (typeof program.id !== 'number') return;
+    if (!program.id) return;
+    if (!canEdit) {
+      showToast({
+        title: 'Solo lectura',
+        description: 'El administrador deshabilitó el registro de entregas para tu rol.',
+        variant: 'warning',
+      });
+      return;
+    }
     const existing = deliveryMap.get(`${program.id}_${date}`);
     if (!canInteractOnDate(program, date, existing)) return;
 
@@ -207,6 +219,7 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
   };
 
   const openCellDetail = (program: Program, date: string) => {
+    if (!canEdit) return;
     const existing = deliveryMap.get(`${program.id}_${date}`);
     if (!canInteractOnDate(program, date, existing)) return;
     setDetailTarget({
@@ -218,6 +231,7 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
   };
 
   const handleMarkWholeDay = async (date: string) => {
+    if (!canEdit) return;
     const { count, snapshots } = await markDayForScheduledPrograms(date, programs, 'delivered');
     setConfirmDayAction(null);
     if (count === 0) {
@@ -240,6 +254,7 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
   };
 
   const handleMarkRowMonth = async (program: Program) => {
+    if (!canEdit) return;
     const targetDates = monthDates.filter((dt) => dt <= todayKey);
     const datesToUse = targetDates.length > 0 ? targetDates : monthDates;
     const { count, snapshots } = await markDatesForProgram(program, datesToUse, 'delivered');
@@ -295,7 +310,7 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
         subtitle={`${MONTH_NAMES_ES[month - 1]} ${year} · Matriz de 1 a ${daysInMonth} días`}
         actions={
           <>
-            {todayKey >= monthStart && todayKey <= monthEnd && (
+            {canEdit && todayKey >= monthStart && todayKey <= monthEnd && (
               <RBButton
                 variant="primary"
                 size="md"
@@ -308,17 +323,19 @@ export const MonthlyMatrixView: React.FC<MonthlyMatrixViewProps> = ({
                 Completar hoy ({parseDateKey(todayKey).day})
               </RBButton>
             )}
-            <RBButton
-              variant="secondary"
-              size="md"
-              onClick={handleExportCsv}
-              data-guide-key="matrix-export-csv"
-              data-guide-title="Exportar CSV mensual"
-              data-guide-tip="Descarga la matriz de este mes en formato compatible con Excel y hojas de cálculo."
-            >
-              <Download className="h-4 w-4 text-[#25589D]" />
-              Exportar CSV
-            </RBButton>
+            {canExport && (
+              <RBButton
+                variant="secondary"
+                size="md"
+                onClick={handleExportCsv}
+                data-guide-key="matrix-export-csv"
+                data-guide-title="Exportar CSV mensual"
+                data-guide-tip="Descarga la matriz de este mes en formato compatible con Excel y hojas de cálculo."
+              >
+                <Download className="h-4 w-4 text-[#25589D]" />
+                Exportar CSV
+              </RBButton>
+            )}
           </>
         }
       />

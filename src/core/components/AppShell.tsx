@@ -9,6 +9,7 @@ import {
   HelpCircle,
   Home,
   Layers,
+  LogOut,
   Menu,
   Moon,
   Radio,
@@ -16,7 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { FUTURE_MODULE_SLOTS, getActiveModule } from '../modulesRegistry';
-import type { SubViewDefinition, ViewId } from '../types';
+import type { AuthUser, SubViewDefinition, ViewId } from '../types';
 import { cn } from '../utils/cn';
 import { OfflineIndicator } from './OfflineIndicator';
 import { MobileInstallBanner, PWAInstallButton } from './PWAInstallButton';
@@ -24,6 +25,8 @@ import { RadioBayamoBrandMark } from './ui';
 
 interface AppShellProps {
   stationName: string;
+  currentUser: AuthUser;
+  onLogout: () => void;
   activeView: ViewId;
   onNavigate: (view: ViewId) => void;
   onToggleTheme: () => void;
@@ -32,7 +35,7 @@ interface AppShellProps {
   children: React.ReactNode;
 }
 
-const SIDEBAR_COLLAPSED_KEY = 'radiocontrol_sidebar_collapsed';
+const SIDEBAR_COLLAPSED_KEY = 'srg_musica_sidebar_collapsed';
 
 function ViewIcon({ name, className }: { name: SubViewDefinition['iconName']; className?: string }) {
   switch (name) {
@@ -50,11 +53,15 @@ function ViewIcon({ name, className }: { name: SubViewDefinition['iconName']; cl
       return <HardDriveDownload className={className} />;
     case 'HelpCircle':
       return <HelpCircle className={className} />;
+    default:
+      return <Home className={className} />;
   }
 }
 
 export const AppShell: React.FC<AppShellProps> = ({
   stationName,
+  currentUser,
+  onLogout,
   activeView,
   onNavigate,
   onToggleTheme,
@@ -63,6 +70,8 @@ export const AppShell: React.FC<AppShellProps> = ({
   children,
 }) => {
   const activeModule = getActiveModule();
+  const visibleViews = activeModule.views.filter((v) => !v.adminOnly);
+
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true';
@@ -81,7 +90,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   }, [collapsed]);
 
   const currentViewDef =
-    activeModule.views.find((v) => v.id === activeView) ?? activeModule.views[0];
+    visibleViews.find((v) => v.id === activeView) ?? visibleViews[0];
 
   const handleSelectView = (viewId: ViewId) => {
     onNavigate(viewId);
@@ -97,7 +106,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           collapsed ? 'lg:w-[78px]' : 'lg:w-[258px]'
         )}
       >
-        {/* Brand Lockup matching Radio Bayamo reference */}
+        {/* Brand Lockup */}
         <div className="flex h-20 items-center justify-between gap-2 px-4 border-b border-white/10">
           <div className="flex items-center gap-3 min-w-0">
             <RadioBayamoBrandMark className="h-7 w-8 text-white" accentRed />
@@ -106,10 +115,12 @@ export const AppShell: React.FC<AppShellProps> = ({
                 <span className="h-8 w-px bg-white/25 shrink-0" aria-hidden="true" />
                 <div className="min-w-0">
                   <p className="font-display text-[15px] font-bold tracking-tight text-white truncate leading-tight">
-                    {stationName}
+                    SRG Música
                   </p>
                   <p className="text-[11px] font-medium text-blue-100/80 truncate mt-0.5">
-                    Radio Bayamo
+                    {stationName && stationName !== 'SRG Música'
+                      ? stationName
+                      : 'Producciones'}
                   </p>
                 </div>
               </>
@@ -132,7 +143,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         {/* Navigation Links */}
         <div className="flex-1 overflow-y-auto custom-scrollbar px-3 py-5 space-y-6">
           <nav aria-label="Navegación principal" className="space-y-1.5">
-            {activeModule.views.map((view) => {
+            {visibleViews.map((view) => {
               const isActive = activeView === view.id;
               return (
                 <button
@@ -169,10 +180,10 @@ export const AppShell: React.FC<AppShellProps> = ({
             <div className="border-t border-white/10 pt-4">
               <div className="flex items-center gap-2 px-2 text-xs font-semibold text-blue-200/75">
                 <Layers className="h-3.5 w-3.5 shrink-0" />
-                <span>Módulos de la emisora</span>
+                <span>Plataforma modular</span>
               </div>
               <div className="mt-2.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 text-xs text-blue-100/85">
-                <p className="font-semibold text-white">Base modular activa</p>
+                <p className="font-semibold text-white">Sincronización activa</p>
                 <p className="mt-0.5 text-[11px] leading-relaxed text-blue-100/75">
                   {FUTURE_MODULE_SLOTS[0].description}.
                 </p>
@@ -183,29 +194,56 @@ export const AppShell: React.FC<AppShellProps> = ({
 
         {/* Sidebar Footer */}
         <div className="border-t border-white/10 p-3 space-y-2">
+          {!collapsed && (
+            <div className="rounded-xl bg-white/8 border border-white/12 px-3 py-2 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-white truncate">
+                  {currentUser.displayName}
+                </p>
+                <p className="text-[11px] text-blue-100/75 truncate">
+                  @{currentUser.username} · Producción
+                </p>
+              </div>
+            </div>
+          )}
           <OfflineIndicator darkSurface />
           <div className={cn('flex', collapsed ? 'justify-center' : '')}>
             <PWAInstallButton compact={collapsed} onDarkSidebar />
           </div>
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            title={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-            data-guide-key="sidebar-theme-toggle"
-            data-guide-title={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-            data-guide-tip="Alterna los colores de la aplicación entre modo claro y modo oscuro."
-            className={cn(
-              'w-full flex items-center gap-2.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-blue-50 hover:bg-white/10 transition-colors',
-              collapsed ? 'justify-center px-0' : ''
-            )}
-          >
-            {isDark ? (
-              <Sun className="h-4 w-4 shrink-0 text-amber-300" />
-            ) : (
-              <Moon className="h-4 w-4 shrink-0 text-blue-200" />
-            )}
-            {!collapsed && <span>{isDark ? 'Modo Claro' : 'Modo Oscuro'}</span>}
-          </button>
+          <div className={cn('flex gap-1.5', collapsed ? 'flex-col' : '')}>
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              title={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              data-guide-key="sidebar-theme-toggle"
+              data-guide-title={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              data-guide-tip="Alterna los colores de la aplicación entre modo claro y modo oscuro."
+              className={cn(
+                'flex-1 flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-blue-50 hover:bg-white/10 transition-colors cursor-pointer',
+                collapsed ? 'justify-center px-0' : ''
+              )}
+            >
+              {isDark ? (
+                <Sun className="h-4 w-4 shrink-0 text-amber-300" />
+              ) : (
+                <Moon className="h-4 w-4 shrink-0 text-blue-200" />
+              )}
+              {!collapsed && <span>{isDark ? 'Claro' : 'Oscuro'}</span>}
+            </button>
+            <button
+              type="button"
+              onClick={onLogout}
+              title="Cerrar sesión"
+              aria-label="Cerrar sesión"
+              className={cn(
+                'flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-blue-50 hover:bg-[#A33737]/80 hover:border-[#A33737] transition-colors cursor-pointer',
+                collapsed ? 'px-0' : ''
+              )}
+            >
+              <LogOut className="h-4 w-4 shrink-0" />
+              {!collapsed && <span>Salir</span>}
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -226,7 +264,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               {currentViewDef.shortLabel}
             </p>
             <p className="text-[11px] text-blue-100/80 truncate leading-tight">
-              {headerSubtitle || stationName}
+              {headerSubtitle || 'SRG Música'}
             </p>
           </div>
         </div>
@@ -259,9 +297,11 @@ export const AppShell: React.FC<AppShellProps> = ({
                 <span className="h-6 w-px bg-white/25 shrink-0" aria-hidden="true" />
                 <div className="min-w-0">
                   <p className="font-display text-sm font-bold text-white truncate">
-                    {stationName}
+                    SRG Música
                   </p>
-                  <p className="text-[11px] text-blue-100/80 truncate">Radio Bayamo</p>
+                  <p className="text-[11px] text-blue-100/80 truncate">
+                    {currentUser.displayName} (@{currentUser.username})
+                  </p>
                 </div>
               </div>
               <button
@@ -275,7 +315,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             </div>
 
             <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1.5">
-              {activeModule.views.map((view) => {
+              {visibleViews.map((view) => {
                 const isActive = activeView === view.id;
                 return (
                   <button
@@ -303,9 +343,9 @@ export const AppShell: React.FC<AppShellProps> = ({
 
               <div className="pt-4 mt-4 border-t border-white/10">
                 <div className="rounded-xl border border-white/15 bg-white/5 p-3 text-xs text-blue-100/85">
-                  <p className="font-semibold text-white">Módulos de la emisora</p>
+                  <p className="font-semibold text-white">SRG Música</p>
                   <p className="mt-1 text-[11px] leading-relaxed text-blue-100/75">
-                    Arquitectura modular preparada para futuras áreas de Radio Bayamo.
+                    Tus registros se sincronizan automáticamente entre tu móvil y tu PC.
                   </p>
                 </div>
               </div>
@@ -313,6 +353,17 @@ export const AppShell: React.FC<AppShellProps> = ({
 
             <div className="border-t border-white/10 p-3 space-y-2">
               <PWAInstallButton onDarkSidebar showMobileGuide />
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileDrawerOpen(false);
+                  onLogout();
+                }}
+                className="w-full flex items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/8 hover:bg-[#A33737]/80 hover:border-[#A33737] py-2.5 text-sm font-semibold text-white transition-colors"
+              >
+                <LogOut className="h-4 w-4" />
+                Cerrar sesión
+              </button>
             </div>
           </aside>
         </div>

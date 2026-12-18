@@ -1,4 +1,5 @@
 import { getSetting, setSetting } from '../../../core/db/database';
+import { getActiveSessionToken, remoteUpdateUserSettings } from '../../../core/services/workspaceDataStore';
 import {
   formatHumanDateEs,
   getDayOfWeek,
@@ -38,6 +39,13 @@ export async function markMondayReportAcknowledged(prevWeekStart: string): Promi
   } catch {
     // ignore
   }
+  try {
+    if (navigator.onLine && getActiveSessionToken()) {
+      await remoteUpdateUserSettings({ mondayAckWeek: prevWeekStart });
+    }
+  } catch {
+    // ignore
+  }
 }
 
 export async function shouldAutoShowMondayPendingReport(
@@ -62,7 +70,7 @@ export function buildMondayPendingWhatsAppText(params: {
   const { stationName, periodLabel, pendingItems, totalPending } = params;
 
   const lines: string[] = [
-    `*${stationName} · Radio Bayamo*`,
+    `*${stationName && stationName !== 'SRG Música' ? `${stationName} · SRG Música` : 'SRG Música'}*`,
     `Informe de producciones musicales pendientes`,
     `Semana anterior: ${periodLabel}`,
     '',
