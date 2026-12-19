@@ -6,38 +6,20 @@ import {
   EyeOff,
   Loader2,
   Lock,
-  Monitor,
   ShieldCheck,
   Smartphone,
-  Unlink,
   User,
-  X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import type { DeviceLimitChallenge } from '../types';
 import { RadioBayamoBrandMark } from './ui';
 
-function formatLastSeen(iso?: string): string {
-  if (!iso) return 'Sin registro reciente';
-  try {
-    return new Date(iso).toLocaleString('es-ES', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    });
-  } catch {
-    return iso;
-  }
-}
-
 export const LoginView: React.FC = () => {
-  const { login, completeUnlinkAndLogin } = useAuth();
+  const { login } = useAuth();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [limitChallenge, setLimitChallenge] = useState<DeviceLimitChallenge | null>(null);
-  const [unlinkingId, setUnlinkingId] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,14 +33,21 @@ export const LoginView: React.FC = () => {
 
     setSubmitting(true);
     try {
-      const challenge = await login(idTrim, pwdTrim);
-      if (challenge) {
-        setLimitChallenge(challenge);
-      }
+      await login(idTrim, pwdTrim);
     } catch (err) {
+      const convexData =
+        err && typeof err === 'object' && 'data' in err
+          ? (err as { data?: unknown }).data
+          : undefined;
       const msg =
-        err instanceof Error
-          ? err.message.replace(/^\[CONVEX[^\]]*\]\s*/i, '').trim()
+        typeof convexData === 'string' && convexData.trim()
+          ? convexData.trim()
+          : err instanceof Error
+          ? err.message
+              .replace(/^\[CONVEX[^\]]*\]\s*/i, '')
+              .replace(/\[Request ID:[^\]]*\]\s*/i, '')
+              .replace(/^(Server Error|Uncaught ConvexError:?)\s*/i, '')
+              .trim()
           : 'No se pudo iniciar sesión. Verifica tus credenciales y conexión.';
       setError(msg || 'Credenciales incorrectas.');
     } finally {
@@ -66,27 +55,8 @@ export const LoginView: React.FC = () => {
     }
   };
 
-  const handleUnlinkAndAuthorize = async (deviceRecordId: string) => {
-    if (!limitChallenge) return;
-    setUnlinkingId(deviceRecordId);
-    setError(null);
-    try {
-      await completeUnlinkAndLogin(limitChallenge.unlinkToken, deviceRecordId);
-      setLimitChallenge(null);
-    } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message.replace(/^\[CONVEX[^\]]*\]\s*/i, '').trim()
-          : 'No se pudo desvincular el equipo.';
-      setError(msg);
-      setLimitChallenge(null);
-    } finally {
-      setUnlinkingId(null);
-    }
-  };
-
   return (
-    <div className="min-h-screen bg-[#F4F7FC] dark:bg-slate-950 flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[#F4F7FC] flex flex-col lg:flex-row">
       {/* Desktop Brand Side Panel */}
       <div className="hidden lg:flex lg:w-[46%] xl:w-[44%] bg-[#1E4178] text-white flex-col justify-between p-12 relative overflow-hidden">
         <div className="relative z-10 flex items-center gap-3.5">
@@ -132,7 +102,7 @@ export const LoginView: React.FC = () => {
               <div>
                 <p className="text-sm font-semibold text-white">Hasta 2 móviles y 2 computadoras</p>
                 <p className="text-xs text-blue-100/75">
-                  Reabrir en un equipo ya autorizado no ocupa otro cupo ni interrumpe el modo offline.
+                  El límite se aplica por equipos registrados. Reabrir tu sesión en el mismo equipo no ocupa otro cupo y solo el administrador puede desactivar o eliminar dispositivos.
                 </p>
               </div>
             </div>
@@ -283,88 +253,6 @@ export const LoginView: React.FC = () => {
           </p>
         </div>
       </div>
-
-      {/* Modal: Límite de dispositivos alcanzado */}
-      {limitChallenge && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2342]/65 p-4 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => !unlinkingId && setLimitChallenge(null)}
-        >
-          <div
-            className="w-full max-w-lg rounded-2xl border border-[#DCE4EF] dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3 bg-[#1E4178] px-5 py-4 text-white border-b-2 border-[#A33737]">
-              <div>
-                <h3 className="font-display text-base font-bold">
-                  Límite de dispositivos alcanzado ({limitChallenge.limit} de{' '}
-                  {limitChallenge.limit})
-                </h3>
-                <p className="text-xs text-blue-100/85 mt-0.5">
-                  Ya tienes {limitChallenge.limit}{' '}
-                  {limitChallenge.deviceType === 'mobile' ? 'móviles' : 'computadoras'}{' '}
-                  autorizados. Desvincula uno anterior para autorizar este equipo.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => !unlinkingId && setLimitChallenge(null)}
-                aria-label="Cerrar"
-                className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="p-5 space-y-3">
-              {limitChallenge.activeDevices.map((dev) => (
-                <div
-                  key={dev.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-[#DCE4EF] dark:border-slate-700 bg-[#F7FAFE] dark:bg-slate-800/60 p-3.5"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#25589D]/12 text-[#25589D] dark:text-blue-300">
-                      {dev.deviceType === 'mobile' ? (
-                        <Smartphone className="h-4 w-4" />
-                      ) : (
-                        <Monitor className="h-4 w-4" />
-                      )}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-[#153057] dark:text-slate-100 truncate">
-                        {dev.label}
-                      </p>
-                      <p className="text-xs text-[#5B708F] dark:text-slate-400">
-                        Última conexión: {formatLastSeen(dev.lastSeenAt)}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={Boolean(unlinkingId)}
-                    onClick={() => void handleUnlinkAndAuthorize(dev.id)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#A33737] hover:bg-[#8B2D2D] px-3 py-2 text-xs font-semibold text-white transition-colors shrink-0 disabled:opacity-60 cursor-pointer"
-                  >
-                    {unlinkingId === dev.id ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Unlink className="h-3.5 w-3.5" />
-                    )}
-                    Desvincular
-                  </button>
-                </div>
-              ))}
-
-              <p className="text-xs text-[#647894] dark:text-slate-400 pt-1">
-                Los datos offline guardados en el equipo desvinculado no se borran automáticamente,
-                pero dejará de sincronizar con Convex hasta que vuelva a autorizarse.
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

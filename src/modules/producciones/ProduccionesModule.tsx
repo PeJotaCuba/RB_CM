@@ -3,7 +3,7 @@ import { Lock } from 'lucide-react';
 import { SurfaceCard } from '../../core/components/ui';
 import { useAuth } from '../../core/context/AuthContext';
 import type { AutoBackupStateStatus } from '../../core/services/autoBackupService';
-import type { DeliveryRecord, ProduccionesViewId, Program, ThemePreference, ViewId } from '../../core/types';
+import type { DeliveryRecord, ProduccionesViewId, Program, ViewId } from '../../core/types';
 import { AgendaView } from './views/AgendaView';
 import { CatalogView } from './views/CatalogView';
 import { DashboardView } from './views/DashboardView';
@@ -16,8 +16,6 @@ interface ProduccionesModuleProps {
   activeView: ProduccionesViewId;
   stationName: string;
   onStationNameChange: (name: string) => Promise<void>;
-  theme: ThemePreference;
-  onThemeChange: (theme: ThemePreference) => void;
   lastBackupAt: string | null;
   lastModifiedAt: string | null;
   autoBackupEnabled: boolean;
@@ -52,8 +50,6 @@ export const ProduccionesModule: React.FC<ProduccionesModuleProps> = ({
   activeView,
   stationName,
   onStationNameChange,
-  theme,
-  onThemeChange,
   lastBackupAt,
   lastModifiedAt,
   autoBackupEnabled,
@@ -100,8 +96,6 @@ export const ProduccionesModule: React.FC<ProduccionesModuleProps> = ({
         <SettingsBackupView
           stationName={stationName}
           onStationNameChange={onStationNameChange}
-          theme={theme}
-          onThemeChange={onThemeChange}
           lastBackupAt={lastBackupAt}
           lastModifiedAt={lastModifiedAt}
           autoBackupEnabled={autoBackupEnabled}

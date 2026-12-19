@@ -5,9 +5,11 @@ export default defineSchema({
   users: defineTable({
     username: v.string(),
     email: v.optional(v.string()),
+    phone: v.optional(v.string()),
     displayName: v.string(),
     stationName: v.optional(v.string()),
     role: v.union(v.literal('admin'), v.literal('user')),
+    isSpecialist: v.optional(v.boolean()),
     passwordHash: v.string(),
     passwordSalt: v.string(),
     passwordIterations: v.number(),
@@ -55,13 +57,19 @@ export default defineSchema({
     .index('by_status', ['status']),
 
   rolePermissions: defineTable({
-    role: v.union(v.literal('user'), v.literal('admin')),
+    role: v.union(v.literal('user'), v.literal('specialist'), v.literal('admin')),
     registerDeliveries: v.boolean(),
     manageCatalog: v.boolean(),
     exportReports: v.boolean(),
     manageBackups: v.boolean(),
     viewAnalytics: v.boolean(),
     manageOwnPin: v.boolean(),
+    viewAllStations: v.optional(v.boolean()),
+    viewGeneralStats: v.optional(v.boolean()),
+    viewIncidentalStats: v.optional(v.boolean()),
+    viewInstrumentalStats: v.optional(v.boolean()),
+    exportStatsReports: v.optional(v.boolean()),
+    switchWorkspaceMode: v.optional(v.boolean()),
     updatedAt: v.string(),
     updatedByUserId: v.optional(v.id('users')),
     updatedByUsername: v.optional(v.string()),
@@ -145,5 +153,7 @@ export default defineSchema({
     action: v.string(),
     details: v.string(),
     timestamp: v.string(),
-  }).index('by_userId', ['userId']),
+  })
+    .index('by_userId', ['userId'])
+    .index('by_timestamp', ['timestamp']),
 });

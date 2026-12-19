@@ -4,6 +4,7 @@ import { internalMutation, mutation } from './_generated/server';
 import {
   DEFAULT_USER_PERMISSIONS,
   LOCKED_ADMIN_PERMISSIONS,
+  appendAuditLog,
   generateSharedClientId,
   requireProductionUser,
 } from './lib/auth';
@@ -85,7 +86,18 @@ export const syncBatch = mutation({
       let appliedPrograms = 0;
       let appliedDeliveries = 0;
       let skippedByNewerRemote = 0;
+      let settingsUpdated = false;
       const programClientToDocId = new Map<string, Id<'programs'>>();
+      const programClientToCode = new Map<string, string>();
+      const detailEvents: Array<{ action: string; details: string }> = [];
+      const MAX_DETAILED_EVENTS = 12;
+
+      const formatStatusEs = (status: string): string => {
+        if (status === 'delivered') return 'Entregada';
+        if (status === 'pending') return 'Pendiente';
+        if (status === 'no_emission') return 'Sin emisión';
+        return status;
+      };
 
       // Preload existing programs for this user so we can map shared clientIds accurately
       const existingPrograms = await ctx.db
@@ -102,6 +114,7 @@ export const syncBatch = mutation({
         }
         existingProgByClientId.set(cid, { ...ep, clientId: cid });
         programClientToDocId.set(cid, ep._id);
+        programClientToCode.set(cid, ep.code || cid.slice(0, 8));
       }
 
       // 1. Push programs (if role has manageCatalog permission)
@@ -131,11 +144,43 @@ export const syncBatch = mutation({
               updatedAt: incoming.updatedAt || now,
             });
             programClientToDocId.set(cid, newId);
+            programClientToCode.set(cid, incoming.code || cid.slice(0, 8));
             appliedPrograms += 1;
+            if (detailEvents.length < MAX_DETAILED_EVENTS) {
+              detailEvents.push({
+                action: incoming.deletedAt ? 'program_deleted' : 'program_created',
+                details: incoming.deletedAt
+                  ? `Eliminó programa ${incoming.code} ("${incoming.name.trim().slice(0, 50)}").`
+                  : `Agregó programa ${incoming.code} ("${incoming.name.trim().slice(0, 50)}", frec. ${incoming.frequencyType}).`,
+              });
+            }
           } else {
             const remoteUpdated = existing.updatedAt || '';
             const incomingUpdated = incoming.updatedAt || '';
             if (incomingUpdated > remoteUpdated) {
+              const changedFields: string[] = [];
+              if ((incoming.name.trim() || existing.name) !== existing.name) {
+                changedFields.push(`nombre ("${existing.name.slice(0, 30)}" → "${incoming.name.trim().slice(0, 30)}")`);
+              }
+              if (incoming.frequencyType !== existing.frequencyType) {
+                changedFields.push(`frecuencia (${existing.frequencyType} → ${incoming.frequencyType})`);
+              }
+              if ((incoming.scheduleTime ?? existing.scheduleTime ?? '') !== (existing.scheduleTime ?? '')) {
+                changedFields.push(`horario`);
+              }
+              if ((incoming.responsible ?? existing.responsible ?? '') !== (existing.responsible ?? '')) {
+                changedFields.push(`responsable`);
+              }
+              if ((incoming.notes ?? existing.notes ?? '') !== (existing.notes ?? '')) {
+                changedFields.push(`notas`);
+              }
+              if (incoming.active !== existing.active) {
+                changedFields.push(incoming.active ? 'reactivado' : 'archivado');
+              }
+              if (incoming.orderIndex !== existing.orderIndex) {
+                changedFields.push('orden');
+              }
+
               await ctx.db.patch(existing._id, {
                 code: incoming.code || existing.code,
                 name: incoming.name.trim() || existing.name,
@@ -152,6 +197,19 @@ export const syncBatch = mutation({
                 updatedAt: incomingUpdated,
               });
               appliedPrograms += 1;
+              if (detailEvents.length < MAX_DETAILED_EVENTS) {
+                if (incoming.deletedAt && !existing.deletedAt) {
+                  detailEvents.push({
+                    action: 'program_deleted',
+                    details: `Eliminó programa ${existing.code} ("${existing.name.slice(0, 50)}").`,
+                  });
+                } else {
+                  detailEvents.push({
+                    action: 'program_updated',
+                    details: `Editó programa ${existing.code}: ${changedFields.length > 0 ? changedFields.join(', ') : 'datos actualizados'}.`,
+                  });
+                }
+              }
             } else {
               skippedByNewerRemote += 1;
             }
@@ -190,6 +248,7 @@ export const syncBatch = mutation({
           const naturalKey = `${incoming.programClientId}__${incoming.date}`;
           const existing = existingDelByKey.get(naturalKey);
 
+          const progCode = programClientToCode.get(incoming.programClientId) || 'PRG';
           if (!existing) {
             await ctx.db.insert('deliveries', {
               userId: user._id,
@@ -204,6 +263,14 @@ export const syncBatch = mutation({
               updatedAt: incoming.updatedAt || now,
             });
             appliedDeliveries += 1;
+            if (detailEvents.length < MAX_DETAILED_EVENTS) {
+              detailEvents.push({
+                action: incoming.deletedAt ? 'delivery_deleted' : 'delivery_created',
+                details: incoming.deletedAt
+                  ? `Eliminó entrega ${incoming.date} (${progCode}).`
+                  : `Registró entrega ${incoming.date} (${progCode}): ${formatStatusEs(incoming.status)}.`,
+              });
+            }
           } else {
             const remoteUpdated = existing.updatedAt || '';
             const incomingUpdated = incoming.updatedAt || '';
@@ -218,6 +285,27 @@ export const syncBatch = mutation({
                 updatedAt: incomingUpdated,
               });
               appliedDeliveries += 1;
+              if (detailEvents.length < MAX_DETAILED_EVENTS) {
+                if (incoming.deletedAt && !existing.deletedAt) {
+                  detailEvents.push({
+                    action: 'delivery_deleted',
+                    details: `Eliminó entrega ${incoming.date} (${progCode}).`,
+                  });
+                } else {
+                  const statusChange =
+                    existing.status !== incoming.status
+                      ? `${formatStatusEs(existing.status)} → ${formatStatusEs(incoming.status)}`
+                      : `estado ${formatStatusEs(incoming.status)}`;
+                  const noteChanged =
+                    (incoming.note ?? existing.note ?? '') !== (existing.note ?? '')
+                      ? ' (observación actualizada)'
+                      : '';
+                  detailEvents.push({
+                    action: 'delivery_updated',
+                    details: `Editó entrega ${incoming.date} (${progCode}): ${statusChange}${noteChanged}.`,
+                  });
+                }
+              }
             } else {
               skippedByNewerRemote += 1;
             }
@@ -237,20 +325,21 @@ export const syncBatch = mutation({
           await ctx.db.insert('userSettings', {
             userId: user._id,
             stationName: (args.settings.stationName || user.stationName || 'SRG Música').trim(),
-            theme: args.settings.theme || 'light',
+            theme: 'light',
             onboardingCompleted: Boolean(args.settings.onboardingCompleted),
             mondayAckWeek: args.settings.mondayAckWeek,
             lastBackupAt: args.settings.lastBackupAt,
             lastDeviceId: deviceId,
             updatedAt: incomingUpdated,
           });
+          settingsUpdated = true;
         } else if (incomingUpdated > (existingSettings.updatedAt || '')) {
           await ctx.db.patch(existingSettings._id, {
             stationName:
               args.settings.stationName !== undefined
                 ? args.settings.stationName.trim() || 'SRG Música'
                 : existingSettings.stationName,
-            theme: args.settings.theme ?? existingSettings.theme,
+            theme: 'light',
             onboardingCompleted:
               args.settings.onboardingCompleted ?? existingSettings.onboardingCompleted,
             mondayAckWeek: args.settings.mondayAckWeek ?? existingSettings.mondayAckWeek,
@@ -258,6 +347,16 @@ export const syncBatch = mutation({
             lastDeviceId: deviceId,
             updatedAt: incomingUpdated,
           });
+          if (
+            args.settings.stationName !== undefined &&
+            args.settings.stationName.trim() !== existingSettings.stationName
+          ) {
+            settingsUpdated = true;
+            detailEvents.push({
+              action: 'settings_updated',
+              details: `Cambió nombre de emisora: "${existingSettings.stationName}" → "${args.settings.stationName.trim()}".`,
+            });
+          }
         }
       }
 
@@ -335,6 +434,36 @@ export const syncBatch = mutation({
         });
       }
 
+      const origin = device
+        ? ` [${device.deviceType === 'mobile' ? 'Móvil' : 'PC'}: ${device.label}]`
+        : '';
+
+      if (detailEvents.length > 0) {
+        for (const ev of detailEvents) {
+          await appendAuditLog(ctx, user._id, ev.action, `${ev.details}${origin}`);
+        }
+        const totalChanged = appliedPrograms + appliedDeliveries;
+        if (totalChanged > detailEvents.length) {
+          await appendAuditLog(
+            ctx,
+            user._id,
+            'sync_push',
+            `Y ${totalChanged - detailEvents.length} cambio(s) adicional(es) sincronizados${origin}.`
+          );
+        }
+      } else if (appliedPrograms > 0 || appliedDeliveries > 0 || settingsUpdated) {
+        const parts: string[] = [];
+        if (appliedPrograms > 0) parts.push(`${appliedPrograms} programa(s)`);
+        if (appliedDeliveries > 0) parts.push(`${appliedDeliveries} entrega(s)`);
+        if (settingsUpdated) parts.push('ajustes de emisora');
+        await appendAuditLog(
+          ctx,
+          user._id,
+          'sync_push',
+          `Sincronizó ${parts.join(' y ')}${origin}.`
+        );
+      }
+
       return {
         ok: true,
         serverTime: now,
@@ -366,6 +495,12 @@ export const syncBatch = mutation({
           lastSyncError: message,
         });
       }
+      await appendAuditLog(
+        ctx,
+        user._id,
+        'sync_error',
+        `Error de sincronización${device ? ` en ${device.label}` : ''}: ${message}`
+      );
       throw new ConvexError(message);
     }
   },

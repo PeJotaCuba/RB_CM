@@ -27,6 +27,43 @@ export const DEFAULT_USER_ROLE_PERMISSIONS: RolePermissions = {
   updatedAt: new Date(0).toISOString(),
 };
 
+export interface SpecialistRolePermissions {
+  role: 'specialist';
+  viewAllStations: boolean;
+  viewGeneralStats: boolean;
+  viewIncidentalStats: boolean;
+  viewInstrumentalStats: boolean;
+  exportStatsReports: boolean;
+  switchWorkspaceMode: boolean;
+  manageOwnPin: boolean;
+  updatedAt: string;
+  updatedByUsername?: string;
+}
+
+export type AuditCategory =
+  | 'auth'
+  | 'sync'
+  | 'device'
+  | 'user'
+  | 'permissions'
+  | 'security'
+  | 'activity';
+
+export interface AdminRealtimeAuditEntry {
+  id: string;
+  source: 'admin' | 'user';
+  category: AuditCategory;
+  actionLabel: string;
+  actorUsername: string;
+  actorDisplayName: string;
+  actorRole: UserRole;
+  isSpecialist: boolean;
+  stationName: string;
+  targetLabel: string;
+  details: string;
+  timestamp: string;
+}
+
 export interface LinkedDeviceSummary {
   id: string;
   deviceId: string;
@@ -52,13 +89,23 @@ export interface DeviceLimitChallenge {
   activeDevices: LinkedDeviceSummary[];
 }
 
+export type WorkspaceMode = 'user' | 'specialist';
+
+export interface SpecialistStationOption {
+  id: string;
+  name: string;
+  configured: boolean;
+}
+
 export interface AuthUser {
   id: string;
   username: string;
   email?: string;
+  phone?: string;
   displayName: string;
   stationName: string;
   role: UserRole;
+  isSpecialist?: boolean;
   active: boolean;
   mustChangePassword?: boolean;
   createdAt: string;
@@ -82,7 +129,7 @@ export interface WorkspaceUserSettings {
   updatedAt?: string;
 }
 
-export type ModuleId = 'producciones';
+export type ModuleId = 'producciones' | 'estadisticas';
 
 export type ProduccionesViewId =
   | 'dashboard'
@@ -93,13 +140,18 @@ export type ProduccionesViewId =
   | 'respaldos'
   | 'guia';
 
+export type EstadisticasViewId =
+  | 'stats_generales'
+  | 'stats_incidental'
+  | 'stats_instrumental';
+
 export type AdminViewId =
   | 'admin_users'
   | 'admin_devices'
   | 'admin_permissions'
   | 'admin_sync';
 
-export type ViewId = ProduccionesViewId | AdminViewId;
+export type ViewId = ProduccionesViewId | EstadisticasViewId | AdminViewId;
 
 export type FrequencyType =
   | 'L-V'
@@ -221,7 +273,10 @@ export interface SubViewDefinition {
     | 'Users'
     | 'Smartphone'
     | 'ShieldCheck'
-    | 'RefreshCw';
+    | 'RefreshCw'
+    | 'BarChart3'
+    | 'Sparkles'
+    | 'Music2';
   mobileQuickNav?: boolean;
   adminOnly?: boolean;
 }

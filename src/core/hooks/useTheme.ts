@@ -1,56 +1,27 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import type { ThemePreference } from '../types';
 
 const THEME_STORAGE_KEY = 'radiocontrol_theme_pref';
 
-function applyThemeClass(pref: ThemePreference) {
-  const root = document.documentElement;
-  const prefersDark =
-    typeof window !== 'undefined' &&
-    window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const shouldDark = pref === 'dark' || (pref === 'system' && prefersDark);
-
-  if (shouldDark) {
-    root.classList.add('dark');
-  } else {
-    root.classList.remove('dark');
-  }
-}
-
+/**
+ * SRG Música operates strictly in light mode for all profiles.
+ */
 export function useTheme() {
-  const [theme, setThemeState] = useState<ThemePreference>(() => {
-    try {
-      const saved = localStorage.getItem(THEME_STORAGE_KEY) as ThemePreference | null;
-      if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
-    } catch {
-      // ignore
-    }
-    return 'light';
-  });
-
   useEffect(() => {
-    applyThemeClass(theme);
+    document.documentElement.classList.remove('dark');
     try {
-      localStorage.setItem(THEME_STORAGE_KEY, theme);
+      localStorage.setItem(THEME_STORAGE_KEY, 'light');
     } catch {
-      // ignore
+      // ignore storage restrictions
     }
+  }, []);
 
-    if (theme === 'system') {
-      const media = window.matchMedia('(prefers-color-scheme: dark)');
-      const onChange = () => applyThemeClass('system');
-      media.addEventListener('change', onChange);
-      return () => media.removeEventListener('change', onChange);
-    }
-  }, [theme]);
-
-  const setTheme = (next: ThemePreference) => {
-    setThemeState(next);
+  const theme: ThemePreference = 'light';
+  const setTheme = (_next: ThemePreference) => {
+    document.documentElement.classList.remove('dark');
   };
-
   const toggleTheme = () => {
-    const isCurrentlyDark = document.documentElement.classList.contains('dark');
-    setThemeState(isCurrentlyDark ? 'light' : 'dark');
+    document.documentElement.classList.remove('dark');
   };
 
   return { theme, setTheme, toggleTheme };

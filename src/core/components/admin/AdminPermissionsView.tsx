@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery } from 'convex/react';
-import { CheckCircle2, Loader2, Lock, Save, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Loader2, Lock, Save, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
 import { api } from '../../../../convex/_generated/api';
 import { useAuth } from '../../context/AuthContext';
-import type { RolePermissions } from '../../types';
+import type { RolePermissions, SpecialistRolePermissions } from '../../types';
 import { useToast } from '../ToastProvider';
 import { PageHeader, RBButton, SurfaceCard } from '../ui';
 
-interface PermissionItemDef {
+interface UserPermissionItemDef {
   key: keyof Pick<
     RolePermissions,
     | 'registerDeliveries'
@@ -21,7 +21,22 @@ interface PermissionItemDef {
   description: string;
 }
 
-const PERMISSION_ITEMS: PermissionItemDef[] = [
+interface SpecialistPermissionItemDef {
+  key: keyof Pick<
+    SpecialistRolePermissions,
+    | 'viewAllStations'
+    | 'viewGeneralStats'
+    | 'viewIncidentalStats'
+    | 'viewInstrumentalStats'
+    | 'exportStatsReports'
+    | 'switchWorkspaceMode'
+    | 'manageOwnPin'
+  >;
+  label: string;
+  description: string;
+}
+
+const USER_PERMISSION_ITEMS: UserPermissionItemDef[] = [
   {
     key: 'registerDeliveries',
     label: 'Registrar y editar entregas musicales',
@@ -54,6 +69,44 @@ const PERMISSION_ITEMS: PermissionItemDef[] = [
   },
 ];
 
+const SPECIALIST_PERMISSION_ITEMS: SpecialistPermissionItemDef[] = [
+  {
+    key: 'viewAllStations',
+    label: 'Consultar las 6 emisoras y "Todas las emisoras"',
+    description: 'Permite seleccionar cada emisora por separado y la vista consolidada general.',
+  },
+  {
+    key: 'viewGeneralStats',
+    label: 'Estadísticas musicales · Generales',
+    description: 'Acceso al apartado general dentro del módulo Estadísticas musicales.',
+  },
+  {
+    key: 'viewIncidentalStats',
+    label: 'Estadísticas musicales · Incidental',
+    description: 'Acceso al apartado de música incidental en la vista de Especialista.',
+  },
+  {
+    key: 'viewInstrumentalStats',
+    label: 'Estadísticas musicales · Instrumental',
+    description: 'Acceso al apartado de música instrumental en la vista de Especialista.',
+  },
+  {
+    key: 'exportStatsReports',
+    label: 'Exportar informes de estadísticas',
+    description: 'Habilita la generación futura de reportes consolidados por emisora o globales.',
+  },
+  {
+    key: 'switchWorkspaceMode',
+    label: 'Alternar entre modo Usuario y Especialista',
+    description: 'Muestra el botón de cambio de vista exclusivo para la cuenta de Especialista.',
+  },
+  {
+    key: 'manageOwnPin',
+    label: 'Cambiar su propia contraseña / PIN',
+    description: 'Permite al especialista actualizar su propia clave de acceso.',
+  },
+];
+
 export const AdminPermissionsView: React.FC = () => {
   const { sessionToken, isOfflineSession } = useAuth();
   const { showToast } = useToast();
@@ -63,8 +116,10 @@ export const AdminPermissionsView: React.FC = () => {
     sessionToken && !isOfflineSession ? { sessionToken } : 'skip'
   );
 
-  const updateMut = useMutation(api.admin.updateUserRolePermissions);
-  const [draft, setDraft] = useState<Record<PermissionItemDef['key'], boolean>>({
+  const updateUserMut = useMutation(api.admin.updateUserRolePermissions);
+  const updateSpecialistMut = useMutation(api.admin.updateSpecialistRolePermissions);
+
+  const [userDraft, setUserDraft] = useState<Record<UserPermissionItemDef['key'], boolean>>({
     registerDeliveries: true,
     manageCatalog: true,
     exportReports: true,
@@ -72,30 +127,57 @@ export const AdminPermissionsView: React.FC = () => {
     viewAnalytics: true,
     manageOwnPin: true,
   });
-  const [saving, setSaving] = useState(false);
+
+  const [specialistDraft, setSpecialistDraft] = useState<
+    Record<SpecialistPermissionItemDef['key'], boolean>
+  >({
+    viewAllStations: true,
+    viewGeneralStats: true,
+    viewIncidentalStats: true,
+    viewInstrumentalStats: true,
+    exportStatsReports: true,
+    switchWorkspaceMode: true,
+    manageOwnPin: true,
+  });
+
+  const [savingUser, setSavingUser] = useState(false);
+  const [savingSpecialist, setSavingSpecialist] = useState(false);
 
   useEffect(() => {
-    if (!data?.user) return;
-    setDraft({
-      registerDeliveries: data.user.registerDeliveries,
-      manageCatalog: data.user.manageCatalog,
-      exportReports: data.user.exportReports,
-      manageBackups: data.user.manageBackups,
-      viewAnalytics: data.user.viewAnalytics,
-      manageOwnPin: data.user.manageOwnPin,
-    });
+    if (data?.user) {
+      setUserDraft({
+        registerDeliveries: data.user.registerDeliveries,
+        manageCatalog: data.user.manageCatalog,
+        exportReports: data.user.exportReports,
+        manageBackups: data.user.manageBackups,
+        viewAnalytics: data.user.viewAnalytics,
+        manageOwnPin: data.user.manageOwnPin,
+      });
+    }
+    if (data?.specialist) {
+      setSpecialistDraft({
+        viewAllStations: data.specialist.viewAllStations,
+        viewGeneralStats: data.specialist.viewGeneralStats,
+        viewIncidentalStats: data.specialist.viewIncidentalStats,
+        viewInstrumentalStats: data.specialist.viewInstrumentalStats,
+        exportStatsReports: data.specialist.exportStatsReports,
+        switchWorkspaceMode: data.specialist.switchWorkspaceMode,
+        manageOwnPin: data.specialist.manageOwnPin,
+      });
+    }
   }, [data]);
 
-  const handleSave = async () => {
-    setSaving(true);
+  const handleSaveUser = async () => {
+    setSavingUser(true);
     try {
-      await updateMut({
+      await updateUserMut({
         sessionToken,
-        ...draft,
+        ...userDraft,
       });
       showToast({
         title: 'Permisos guardados',
-        description: 'Los permisos del rol Usuario se actualizaron y quedaron registrados en auditoría.',
+        description:
+          'Los permisos del rol Usuario de producción se actualizaron y quedaron en auditoría.',
         variant: 'success',
       });
     } catch (err) {
@@ -109,7 +191,35 @@ export const AdminPermissionsView: React.FC = () => {
         variant: 'error',
       });
     } finally {
-      setSaving(false);
+      setSavingUser(false);
+    }
+  };
+
+  const handleSaveSpecialist = async () => {
+    setSavingSpecialist(true);
+    try {
+      await updateSpecialistMut({
+        sessionToken,
+        ...specialistDraft,
+      });
+      showToast({
+        title: 'Permisos guardados',
+        description:
+          'Los permisos del rol Especialista se actualizaron y quedaron en auditoría.',
+        variant: 'success',
+      });
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message.replace(/^\[CONVEX[^\]]*\]\s*/i, '').trim()
+          : 'No se pudieron actualizar los permisos.';
+      showToast({
+        title: 'Error al guardar permisos',
+        description: msg,
+        variant: 'error',
+      });
+    } finally {
+      setSavingSpecialist(false);
     }
   };
 
@@ -117,19 +227,14 @@ export const AdminPermissionsView: React.FC = () => {
     <div className="space-y-5">
       <PageHeader
         title="Permisos por rol"
-        subtitle="Define qué funciones puede utilizar cada rol en SRG Música. Cada cambio queda registrado con responsable y fecha."
-        actions={
-          <RBButton
-            variant="primary"
-            size="md"
-            disabled={saving || isOfflineSession || !data}
-            onClick={() => void handleSave()}
-          >
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            Guardar permisos
-          </RBButton>
-        }
+        subtitle="Configura las funciones de Usuario de producción y Especialista. El rol Administrador permanece bloqueado por seguridad."
       />
+
+      {isOfflineSession && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          Sin conexión: conéctate a internet para consultar o modificar los permisos por rol.
+        </div>
+      )}
 
       {!data && !isOfflineSession ? (
         <SurfaceCard className="p-10 flex items-center justify-center text-sm text-[#5B708F]">
@@ -137,22 +242,28 @@ export const AdminPermissionsView: React.FC = () => {
           Cargando configuración de permisos...
         </SurfaceCard>
       ) : (
-        <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
-          {/* Editable User Role Matrix */}
-          <SurfaceCard className="xl:col-span-2 overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#E5ECF6] dark:border-slate-800 flex items-center justify-between gap-2">
-              <div>
-                <h3 className="font-display text-base font-bold text-[#153057] dark:text-slate-100">
-                  Rol: Usuario de producción
-                </h3>
-                <p className="text-xs text-[#5B708F] dark:text-slate-400 mt-0.5">
-                  Aplica a las cuentas operativas en sus dispositivos vinculados.
-                </p>
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 items-start">
+          {/* 1. Production User Role */}
+          <SurfaceCard className="overflow-hidden">
+            <div className="px-4 sm:px-5 py-4 border-b border-[#E5ECF6] bg-[#F7FAFE] space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E9F0FA] text-[#1E4178]">
+                    <UserCheck className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="font-display text-base font-bold text-[#153057]">
+                      Usuario de producción
+                    </h3>
+                    <p className="text-xs text-[#5B708F]">
+                      Cuentas operativas en cada emisora.
+                    </p>
+                  </div>
+                </div>
               </div>
               {data?.user.updatedByUsername && (
-                <p className="text-[11px] text-[#6E809B] dark:text-slate-400 text-right">
-                  Último cambio por <strong>@{data.user.updatedByUsername}</strong>
-                  <br />
+                <p className="text-[11px] text-[#6E809B]">
+                  Último cambio: <strong>@{data.user.updatedByUsername}</strong> ·{' '}
                   {new Date(data.user.updatedAt).toLocaleString('es-ES', {
                     dateStyle: 'short',
                     timeStyle: 'short',
@@ -161,19 +272,17 @@ export const AdminPermissionsView: React.FC = () => {
               )}
             </div>
 
-            <div className="divide-y divide-[#EEF3FA] dark:divide-slate-800">
-              {PERMISSION_ITEMS.map((item) => {
-                const enabled = draft[item.key];
+            <div className="divide-y divide-[#EEF3FA]">
+              {USER_PERMISSION_ITEMS.map((item) => {
+                const enabled = userDraft[item.key];
                 return (
                   <label
                     key={item.key}
-                    className="flex items-center justify-between gap-4 px-5 py-4 hover:bg-[#F8FBFF] dark:hover:bg-slate-800/40 cursor-pointer transition-colors"
+                    className="flex items-start justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[#F8FBFF] cursor-pointer transition-colors"
                   >
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#153057] dark:text-slate-100">
-                        {item.label}
-                      </p>
-                      <p className="text-xs text-[#5B708F] dark:text-slate-400 mt-0.5">
+                      <p className="text-sm font-semibold text-[#153057]">{item.label}</p>
+                      <p className="text-xs text-[#5B708F] mt-0.5 leading-relaxed">
                         {item.description}
                       </p>
                     </div>
@@ -182,59 +291,159 @@ export const AdminPermissionsView: React.FC = () => {
                       checked={enabled}
                       disabled={isOfflineSession}
                       onChange={(e) =>
-                        setDraft((prev) => ({ ...prev, [item.key]: e.target.checked }))
+                        setUserDraft((prev) => ({ ...prev, [item.key]: e.target.checked }))
                       }
-                      className="h-5 w-5 rounded border-[#B7C7DF] accent-[#25589D] shrink-0 cursor-pointer"
+                      className="mt-1 h-5 w-5 rounded border-[#B7C7DF] accent-[#25589D] shrink-0 cursor-pointer"
                     />
                   </label>
                 );
               })}
             </div>
+
+            <div className="border-t border-[#E5ECF6] bg-[#FAFBFD] px-4 sm:px-5 py-3.5">
+              <RBButton
+                variant="primary"
+                size="md"
+                disabled={savingUser || isOfflineSession || !data}
+                onClick={() => void handleSaveUser()}
+                className="w-full min-h-[42px]"
+              >
+                {savingUser ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Save className="h-4 w-4" />
+                )}
+                Guardar permisos de Usuario
+              </RBButton>
+            </div>
           </SurfaceCard>
 
-          {/* Locked Admin Governance Card */}
+          {/* 2. Specialist Role */}
+          <SurfaceCard className="overflow-hidden border-[#E5C9C9]">
+            <div className="px-4 sm:px-5 py-4 border-b border-[#F1DFDF] bg-[#FDF6F6] space-y-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FBECEC] text-[#A33737]">
+                  <Sparkles className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="font-display text-base font-bold text-[#153057]">Especialista</h3>
+                  <p className="text-xs text-[#6E5656]">
+                    Exclusivo para cuentas autorizadas (ej. RB César).
+                  </p>
+                </div>
+              </div>
+              {data?.specialist?.updatedByUsername && (
+                <p className="text-[11px] text-[#7D6565]">
+                  Último cambio: <strong>@{data.specialist.updatedByUsername}</strong> ·{' '}
+                  {new Date(data.specialist.updatedAt).toLocaleString('es-ES', {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                  })}
+                </p>
+              )}
+            </div>
+
+            <div className="divide-y divide-[#F4ECEC]">
+              {SPECIALIST_PERMISSION_ITEMS.map((item) => {
+                const enabled = specialistDraft[item.key];
+                return (
+                  <label
+                    key={item.key}
+                    className="flex items-start justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-[#FFF9F9] cursor-pointer transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#153057]">{item.label}</p>
+                      <p className="text-xs text-[#5B708F] mt-0.5 leading-relaxed">
+                        {item.description}
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={enabled}
+                      disabled={isOfflineSession}
+                      onChange={(e) =>
+                        setSpecialistDraft((prev) => ({
+                          ...prev,
+                          [item.key]: e.target.checked,
+                        }))
+                      }
+                      className="mt-1 h-5 w-5 rounded border-[#D4B6B6] accent-[#A33737] shrink-0 cursor-pointer"
+                    />
+                  </label>
+                );
+              })}
+            </div>
+
+            <div className="border-t border-[#F1DFDF] bg-[#FCF7F7] px-4 sm:px-5 py-3.5">
+              <RBButton
+                variant="dangerOutline"
+                size="md"
+                disabled={savingSpecialist || isOfflineSession || !data}
+                onClick={() => void handleSaveSpecialist()}
+                className="w-full min-h-[42px]"
+              >
+                {savingSpecialist ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Save className="h-4 w-4" />
+                )}
+                Guardar permisos de Especialista
+              </RBButton>
+            </div>
+          </SurfaceCard>
+
+          {/* 3. Locked Admin Role */}
           <SurfaceCard className="p-5 space-y-4">
             <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#1E4178]/10 text-[#1E4178] dark:bg-blue-950/60 dark:text-blue-300">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#1E4178]/10 text-[#1E4178]">
                 <Lock className="h-5 w-5" />
               </span>
               <div>
-                <h3 className="font-display text-base font-bold text-[#153057] dark:text-slate-100">
-                  Rol: Administrador
-                </h3>
-                <p className="text-xs text-[#5B708F] dark:text-slate-400 mt-0.5">
-                  Separación estricta entre administración y producción.
+                <h3 className="font-display text-base font-bold text-[#153057]">Administrador</h3>
+                <p className="text-xs text-[#5B708F] mt-0.5">
+                  Rol bloqueado · separación estricta entre gestión y producción.
                 </p>
               </div>
             </div>
 
-            <div className="space-y-2.5 text-xs text-[#314A6E] dark:text-slate-300">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 text-[#1E6B4B] dark:text-emerald-400 shrink-0" />
-                <span>Gestionar cuentas de usuario y PINs</span>
+            <div className="space-y-2.5 text-xs text-[#314A6E]">
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="h-4 w-4 text-[#1E6B4B] shrink-0 mt-0.5" />
+                <span>Crear, editar y desactivar cuentas de usuario y sus PINs</span>
               </div>
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 text-[#1E6B4B] dark:text-emerald-400 shrink-0" />
-                <span>Supervisar dispositivos y revocar accesos</span>
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="h-4 w-4 text-[#1E6B4B] shrink-0 mt-0.5" />
+                <span>Supervisar dispositivos vinculados y revocar accesos</span>
               </div>
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 text-[#1E6B4B] dark:text-emerald-400 shrink-0" />
-                <span>Configurar permisos y revisar sincronización</span>
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="h-4 w-4 text-[#1E6B4B] shrink-0 mt-0.5" />
+                <span>Configurar permisos de Usuario y Especialista</span>
               </div>
-              <div className="pt-2 border-t border-[#E5ECF6] dark:border-slate-800 flex items-start gap-2 text-[#A33737] dark:text-red-400 font-semibold">
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="h-4 w-4 text-[#1E6B4B] shrink-0 mt-0.5" />
+                <span>Supervisar sincronización y auditoría en tiempo real</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="h-4 w-4 text-[#1E6B4B] shrink-0 mt-0.5" />
+                <span>Generar y compartir informes PDF y WhatsApp de auditoría</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="h-4 w-4 text-[#1E6B4B] shrink-0 mt-0.5" />
+                <span>Cambiar su propia contraseña / PIN</span>
+              </div>
+
+              <div className="pt-3 border-t border-[#E5ECF6] flex items-start gap-2 text-[#A33737] font-semibold leading-relaxed">
                 <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" />
                 <span>
                   Bloqueado en servidor: el administrador no puede crear, editar, eliminar ni
-                  visualizar producciones musicales desde este panel.
+                  visualizar producciones musicales, ni asumir privilegios de Especialista.
                 </span>
               </div>
             </div>
 
             {data?.limits && (
-              <div className="rounded-xl border border-[#DCE4EF] dark:border-slate-700 bg-[#F7FAFE] dark:bg-slate-800/50 p-3.5 text-xs text-[#465B7C] dark:text-slate-300">
-                <p className="font-bold text-[#153057] dark:text-slate-100 mb-1">
-                  Cupo de dispositivos por usuario
-                </p>
+              <div className="rounded-xl border border-[#DCE4EF] bg-[#F7FAFE] p-3.5 text-xs text-[#465B7C]">
+                <p className="font-bold text-[#153057] mb-1">Cupo de dispositivos por usuario</p>
                 <p>
                   Hasta <strong>{data.limits.maxMobileDevices} móviles</strong> y{' '}
                   <strong>{data.limits.maxDesktopDevices} computadoras</strong> autorizados en

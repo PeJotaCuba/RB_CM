@@ -2,14 +2,13 @@ import React, { useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
+  FolderOpen,
   KeyRound,
   LogOut,
   Menu,
-  Moon,
   RefreshCw,
   ShieldCheck,
   Smartphone,
-  Sun,
   Users,
   X,
 } from 'lucide-react';
@@ -24,8 +23,8 @@ interface AdminShellProps {
   activeView: AdminViewId;
   onNavigate: (view: AdminViewId) => void;
   onLogout: () => void;
-  isDark: boolean;
-  onToggleTheme: () => void;
+  adminFolderName?: string | null;
+  onChangeAdminFolder?: () => void;
   children: React.ReactNode;
 }
 
@@ -49,8 +48,8 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   activeView,
   onNavigate,
   onLogout,
-  isDark,
-  onToggleTheme,
+  adminFolderName,
+  onChangeAdminFolder,
   children,
 }) => {
   const [collapsed, setCollapsed] = useState(false);
@@ -65,7 +64,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F7FC] text-[#1B3861] dark:bg-slate-950 dark:text-slate-100 flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[#F4F7FC] text-[#1B3861] flex flex-col lg:flex-row">
       {/* Desktop Admin Sidebar */}
       <aside
         className={cn(
@@ -151,6 +150,28 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               </p>
             </div>
           )}
+          {onChangeAdminFolder && (
+            <button
+              type="button"
+              onClick={onChangeAdminFolder}
+              title={
+                adminFolderName
+                  ? `Carpeta Admin: ${adminFolderName}`
+                  : 'Configurar carpeta de Administración'
+              }
+              className={cn(
+                'w-full flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-blue-50 hover:bg-white/12 transition-colors cursor-pointer',
+                collapsed ? 'justify-center px-0' : ''
+              )}
+            >
+              <FolderOpen className="h-4 w-4 shrink-0" />
+              {!collapsed && (
+                <span className="truncate">
+                  {adminFolderName ? `Carpeta: ${adminFolderName}` : 'Elegir carpeta Admin'}
+                </span>
+              )}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowPasswordModal(true)}
@@ -163,36 +184,18 @@ export const AdminShell: React.FC<AdminShellProps> = ({
             <KeyRound className="h-4 w-4 shrink-0" />
             {!collapsed && <span>Cambiar mi clave</span>}
           </button>
-          <div className={cn('flex gap-1.5', collapsed ? 'flex-col' : '')}>
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              title={isDark ? 'Modo claro' : 'Modo oscuro'}
-              className={cn(
-                'flex-1 flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-blue-50 hover:bg-white/10 transition-colors cursor-pointer',
-                collapsed ? 'justify-center px-0' : ''
-              )}
-            >
-              {isDark ? (
-                <Sun className="h-4 w-4 shrink-0 text-amber-300" />
-              ) : (
-                <Moon className="h-4 w-4 shrink-0 text-blue-200" />
-              )}
-              {!collapsed && <span>{isDark ? 'Claro' : 'Oscuro'}</span>}
-            </button>
-            <button
-              type="button"
-              onClick={onLogout}
-              title="Cerrar sesión"
-              className={cn(
-                'flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-blue-50 hover:bg-[#A33737]/85 hover:border-[#A33737] transition-colors cursor-pointer',
-                collapsed ? 'px-0' : ''
-              )}
-            >
-              <LogOut className="h-4 w-4 shrink-0" />
-              {!collapsed && <span>Salir</span>}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onLogout}
+            title="Cerrar sesión"
+            className={cn(
+              'w-full flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-blue-50 hover:bg-[#A33737]/85 hover:border-[#A33737] transition-colors cursor-pointer',
+              collapsed ? 'px-0' : ''
+            )}
+          >
+            <LogOut className="h-4 w-4 shrink-0" />
+            {!collapsed && <span>Salir</span>}
+          </button>
         </div>
       </aside>
 
@@ -217,14 +220,6 @@ export const AdminShell: React.FC<AdminShellProps> = ({
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onToggleTheme}
-          aria-label="Cambiar tema"
-          className="flex h-10 w-10 items-center justify-center rounded-xl text-blue-100 hover:bg-white/10"
-        >
-          {isDark ? <Sun className="h-5 w-5 text-amber-300" /> : <Moon className="h-5 w-5" />}
-        </button>
       </header>
 
       {/* Mobile Drawer */}
@@ -274,6 +269,21 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               })}
             </nav>
             <div className="border-t border-white/10 p-3 space-y-2">
+              {onChangeAdminFolder && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    onChangeAdminFolder();
+                  }}
+                  className="w-full flex items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/8 py-2.5 text-sm font-medium text-white"
+                >
+                  <FolderOpen className="h-4 w-4" />
+                  <span className="truncate">
+                    {adminFolderName ? `Carpeta: ${adminFolderName}` : 'Elegir carpeta Admin'}
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -302,9 +312,40 @@ export const AdminShell: React.FC<AdminShellProps> = ({
       )}
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 p-4 sm:p-6 lg:px-8 lg:py-6 max-w-[1600px] w-full mx-auto">
+      <main className="flex-1 min-w-0 p-4 pb-24 sm:p-6 sm:pb-24 lg:px-8 lg:py-6 lg:pb-8 max-w-[1600px] w-full mx-auto">
         {children}
       </main>
+
+      {/* Mobile Bottom Navigation */}
+      <nav
+        aria-label="Accesos rápidos de administración"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[#DCE4EF] bg-white/95 backdrop-blur-md shadow-[0_-4px_16px_rgba(15,35,66,0.08)]"
+      >
+        <div className="grid grid-cols-4 px-1 py-1.5">
+          {ADMIN_VIEWS.map((view) => {
+            const isActive = activeView === view.id;
+            return (
+              <button
+                key={view.id}
+                type="button"
+                onClick={() => handleSelect(view.id as AdminViewId)}
+                className={cn(
+                  'flex flex-col items-center justify-center gap-0.5 rounded-xl min-h-[50px] px-1 text-[10.5px] transition-colors',
+                  isActive
+                    ? 'bg-[#EEF4FC] text-[#1E4178] font-bold'
+                    : 'text-[#647894] font-medium hover:text-[#153057]'
+                )}
+              >
+                <AdminIcon
+                  name={view.iconName}
+                  className={cn('h-5 w-5 shrink-0', isActive ? 'text-[#25589D]' : 'text-[#7D90AD]')}
+                />
+                <span className="truncate max-w-full">{view.shortLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
       {/* Admin Password Modal */}
       {showPasswordModal && (
@@ -317,7 +358,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               type="button"
               onClick={() => setShowPasswordModal(false)}
               aria-label="Cerrar"
-              className="absolute right-4 top-4 z-10 flex h-8 w-8 items-center justify-center rounded-lg bg-[#EDF2FA] text-[#153057] hover:bg-[#DCE4EF] dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
+              className="absolute right-4 top-4 z-10 flex h-8 w-8 items-center justify-center rounded-lg bg-[#EDF2FA] text-[#153057] hover:bg-[#DCE4EF] cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>

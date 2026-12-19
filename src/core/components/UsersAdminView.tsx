@@ -5,9 +5,11 @@ import {
   Edit3,
   KeyRound,
   Loader2,
+  Phone,
   Plus,
   Search,
   Shield,
+  Sparkles,
   UserCheck,
   UserPlus,
   UserX,
@@ -16,18 +18,28 @@ import {
 } from 'lucide-react';
 import { api } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
+import {
+  OFFICIAL_STATIONS,
+  RADIO_BAYAMO_STATION,
+  getStationAvailabilityMap,
+  resolveOfficialStation,
+} from '../../../convex/lib/stations';
 import { useAuth } from '../context/AuthContext';
 import type { ManagedUserSummary, UserRole } from '../types';
 import { useToast } from './ToastProvider';
 import { fieldClassName, PageHeader, RBButton, SurfaceCard } from './ui';
 
+type AccountProfile = 'user' | 'specialist' | 'admin';
+
 interface UserFormState {
   id?: string;
   username: string;
   email: string;
+  phone: string;
   displayName: string;
   stationName: string;
   role: UserRole;
+  isSpecialist: boolean;
   password: string;
   seedDefaultCatalog: boolean;
 }
@@ -35,12 +47,34 @@ interface UserFormState {
 const EMPTY_FORM: UserFormState = {
   username: '',
   email: '',
+  phone: '',
   displayName: '',
-  stationName: 'SRG Música',
+  stationName: '',
   role: 'user',
+  isSpecialist: false,
   password: '',
   seedDefaultCatalog: false,
 };
+
+function extractConvexErrorMessage(err: unknown, fallback: string): string {
+  const data =
+    err && typeof err === 'object' && 'data' in err
+      ? (err as { data?: unknown }).data
+      : undefined;
+  if (typeof data === 'string' && data.trim()) {
+    return data.trim();
+  }
+  if (err instanceof Error) {
+    return (
+      err.message
+        .replace(/^\[CONVEX[^\]]*\]\s*/i, '')
+        .replace(/\[Request ID:[^\]]*\]\s*/i, '')
+        .replace(/^(Server Error|Uncaught ConvexError:?)\s*/i, '')
+        .trim() || fallback
+    );
+  }
+  return fallback;
+}
 
 export const UsersAdminView: React.FC = () => {
   const { user: currentUser, sessionToken, isOfflineSession } = useAuth();
@@ -73,23 +107,91 @@ export const UsersAdminView: React.FC = () => {
         u.username.toLowerCase().includes(q) ||
         u.displayName.toLowerCase().includes(q) ||
         (u.email || '').toLowerCase().includes(q) ||
+        (u.phone || '').toLowerCase().includes(q) ||
         u.stationName.toLowerCase().includes(q)
     );
   }, [users, search]);
 
+  const stationAvailability = useMemo(
+    () => getStationAvailabilityMap(users || [], form.id),
+    [users, form.id]
+  );
+
+  const existingOtherSpecialist = useMemo(
+    () =>
+      (users || []).find(
+        (u) => u.id !== form.id && u.role === 'user' && Boolean(u.isSpecialist)
+      ) || null,
+    [users, form.id]
+  );
+
+  const firstAvailableStationForRegular = useMemo(() => {
+    for (const station of OFFICIAL_STATIONS) {
+      if (stationAvailability.get(station)?.availableForRegular) {
+        return station;
+      }
+    }
+    return '';
+  }, [stationAvailability]);
+
+  const currentProfile: AccountProfile =
+    form.role === 'admin' ? 'admin' : form.isSpecialist ? 'specialist' : 'user';
+
+  const handleProfileChange = (profile: AccountProfile) => {
+    if (profile === 'admin') {
+      setForm((prev) => ({
+        ...prev,
+        role: 'admin',
+        isSpecialist: false,
+        stationName: 'SRG Música',
+        seedDefaultCatalog: false,
+      }));
+      return;
+    }
+    if (profile === 'specialist') {
+      setForm((prev) => ({
+        ...prev,
+        role: 'user',
+        isSpecialist: true,
+        stationName: RADIO_BAYAMO_STATION,
+      }));
+      return;
+    }
+    setForm((prev) => {
+      const currentOfficial = resolveOfficialStation(prev.stationName);
+      const keepCurrent =
+        currentOfficial && stationAvailability.get(currentOfficial)?.availableForRegular;
+      return {
+        ...prev,
+        role: 'user',
+        isSpecialist: false,
+        stationName: keepCurrent ? currentOfficial : firstAvailableStationForRegular,
+      };
+    });
+  };
+
   const openCreate = () => {
-    setForm(EMPTY_FORM);
+    const availMap = getStationAvailabilityMap(users || []);
+    const defaultStation =
+      OFFICIAL_STATIONS.find((s) => availMap.get(s)?.availableForRegular) || '';
+    setForm({
+      ...EMPTY_FORM,
+      stationName: defaultStation,
+    });
     setModalOpen(true);
   };
 
   const openEdit = (u: ManagedUserSummary) => {
+    const official = u.role === 'user' ? resolveOfficialStation(u.stationName) : null;
     setForm({
       id: u.id,
       username: u.username,
       email: u.email || '',
+      phone: u.phone || '',
       displayName: u.displayName,
-      stationName: u.stationName || 'SRG Música',
+      stationName: u.role === 'admin' ? 'SRG Música' : official || u.stationName || '',
       role: u.role,
+      isSpecialist: u.role === 'admin' ? false : Boolean(u.isSpecialist),
       password: '',
       seedDefaultCatalog: false,
     });
@@ -98,16 +200,32 @@ export const UsersAdminView: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (form.role === 'user' && !form.stationName.trim()) {
+      showToast({
+        title: 'Emisora requerida',
+        description: 'Selecciona una emisora disponible de la lista oficial.',
+        variant: 'error',
+      });
+      return;
+    }
     setSaving(true);
     try {
+      const stationToSave =
+        form.role === 'admin'
+          ? 'SRG Música'
+          : form.isSpecialist
+          ? RADIO_BAYAMO_STATION
+          : form.stationName.trim();
       if (form.id) {
         await updateUserMut({
           sessionToken,
           targetUserId: form.id as Id<'users'>,
           displayName: form.displayName.trim(),
           email: form.email.trim() || undefined,
-          stationName: form.stationName.trim() || 'SRG Música',
+          phone: form.phone.trim() || undefined,
+          stationName: stationToSave,
           role: form.role,
+          isSpecialist: form.role === 'admin' ? false : form.isSpecialist,
         });
         showToast({
           title: 'Usuario actualizado',
@@ -119,26 +237,28 @@ export const UsersAdminView: React.FC = () => {
           sessionToken,
           username: form.username.trim(),
           email: form.email.trim() || undefined,
+          phone: form.phone.trim() || undefined,
           displayName: form.displayName.trim(),
-          stationName: form.stationName.trim() || 'SRG Música',
+          stationName: stationToSave,
           role: form.role,
+          isSpecialist: form.role === 'admin' ? false : form.isSpecialist,
           password: form.password.trim(),
-          seedDefaultCatalog: form.seedDefaultCatalog,
+          seedDefaultCatalog: form.role === 'user' ? form.seedDefaultCatalog : false,
         });
         showToast({
           title: 'Usuario creado',
-          description: form.seedDefaultCatalog
-            ? `Cuenta "${form.username.trim()}" lista con el catálogo base.`
-            : `Cuenta "${form.username.trim()}" lista con catálogo vacío para su emisora.`,
+          description:
+            form.role === 'admin'
+              ? `Cuenta administradora "${form.username.trim()}" creada correctamente.`
+              : form.seedDefaultCatalog
+              ? `Cuenta "${form.username.trim()}" lista en ${stationToSave} con el catálogo base.`
+              : `Cuenta "${form.username.trim()}" lista en ${stationToSave}.`,
           variant: 'success',
         });
       }
       setModalOpen(false);
     } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message.replace(/^\[CONVEX[^\]]*\]\s*/i, '').trim()
-          : 'Error al guardar el usuario.';
+      const msg = extractConvexErrorMessage(err, 'Error al guardar el usuario.');
       showToast({
         title: 'No se pudo guardar',
         description: msg,
@@ -162,10 +282,7 @@ export const UsersAdminView: React.FC = () => {
         variant: 'success',
       });
     } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message.replace(/^\[CONVEX[^\]]*\]\s*/i, '').trim()
-          : 'No se pudo cambiar el estado.';
+      const msg = extractConvexErrorMessage(err, 'No se pudo cambiar el estado.');
       showToast({
         title: 'Acción no permitida',
         description: msg,
@@ -192,10 +309,7 @@ export const UsersAdminView: React.FC = () => {
       setResetTarget(null);
       setNewPin('');
     } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message.replace(/^\[CONVEX[^\]]*\]\s*/i, '').trim()
-          : 'No se pudo restablecer la clave.';
+      const msg = extractConvexErrorMessage(err, 'No se pudo restablecer la clave.');
       showToast({
         title: 'Error al restablecer',
         description: msg,
@@ -208,12 +322,12 @@ export const UsersAdminView: React.FC = () => {
 
   if (currentUser?.role !== 'admin') {
     return (
-      <div className="rounded-xl border border-[#DCE4EF] dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center">
+      <div className="rounded-xl border border-[#DCE4EF] bg-white p-8 text-center">
         <Shield className="mx-auto h-10 w-10 text-[#A33737] mb-3" />
-        <p className="font-display text-base font-bold text-[#153057] dark:text-slate-100">
+        <p className="font-display text-base font-bold text-[#153057]">
           Acceso restringido
         </p>
-        <p className="text-sm text-[#5B708F] dark:text-slate-400 mt-1">
+        <p className="text-sm text-[#5B708F] mt-1">
           Solo el administrador puede gestionar las cuentas de SRG Música.
         </p>
       </div>
@@ -224,7 +338,7 @@ export const UsersAdminView: React.FC = () => {
     <div className="space-y-5">
       <PageHeader
         title="Gestión de usuarios"
-        subtitle="Crea cuentas aisladas para cada emisora, administra permisos y restablece contraseñas o PIN."
+        subtitle="Administra cuentas con nombre completo, usuario, móvil, correo electrónico y emisora."
         actions={
           <RBButton variant="primary" size="md" onClick={openCreate} disabled={isOfflineSession}>
             <Plus className="h-4 w-4" />
@@ -234,19 +348,19 @@ export const UsersAdminView: React.FC = () => {
       />
 
       {isOfflineSession && (
-        <div className="rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           Estás sin conexión. Conéctate a internet para listar o administrar usuarios.
         </div>
       )}
 
       <SurfaceCard className="overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4 border-b border-[#E5ECF6] dark:border-slate-800">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4 border-b border-[#E5ECF6]">
           <div>
-            <h3 className="font-display text-base font-bold text-[#153057] dark:text-slate-100">
+            <h3 className="font-display text-base font-bold text-[#153057]">
               Cuentas registradas
             </h3>
-            <p className="text-xs text-[#5B708F] dark:text-slate-400 mt-0.5">
-              Cada usuario dispone de su propio catálogo de programas y registros de entrega.
+            <p className="text-xs text-[#5B708F] mt-0.5">
+              Cada usuario trabaja con su propia emisora sin afectar a las demás.
             </p>
           </div>
           <div className="relative w-full sm:w-64">
@@ -255,8 +369,8 @@ export const UsersAdminView: React.FC = () => {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar usuario o emisora..."
-              className="w-full h-9 pl-9 pr-3 rounded-lg border border-[#D4DFEE] dark:border-slate-700 bg-[#FAFBFD] dark:bg-slate-800 text-xs text-[#153057] dark:text-slate-100 placeholder:text-[#96A6BD] focus:outline-none focus:ring-2 focus:ring-[#25589D]/25"
+              placeholder="Buscar nombre, móvil o emisora..."
+              className="w-full h-9 pl-9 pr-3 rounded-lg border border-[#D4DFEE] bg-[#FAFBFD] text-xs text-[#153057] placeholder:text-[#96A6BD] focus:outline-none focus:ring-2 focus:ring-[#25589D]/25"
             />
           </div>
         </div>
@@ -267,136 +381,267 @@ export const UsersAdminView: React.FC = () => {
             Cargando usuarios...
           </div>
         ) : filtered.length === 0 ? (
-          <div className="py-12 text-center text-sm text-[#5B708F] dark:text-slate-400">
+          <div className="py-12 text-center text-sm text-[#5B708F]">
             <Users className="mx-auto h-8 w-8 text-[#96A6BD] mb-2" />
             No se encontraron cuentas que coincidan con la búsqueda.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-[#E5ECF6] dark:border-slate-800 bg-[#F7FAFE] dark:bg-slate-900/60 text-[11px] font-semibold uppercase tracking-wider text-[#5B708F] dark:text-slate-400">
-                  <th className="py-3 px-4">Usuario</th>
-                  <th className="py-3 px-4">Emisora / Nombre</th>
-                  <th className="py-3 px-4">Rol</th>
-                  <th className="py-3 px-4 text-center">Móviles</th>
-                  <th className="py-3 px-4 text-center">Computadoras</th>
-                  <th className="py-3 px-4">Estado</th>
-                  <th className="py-3 px-4 text-right">Acciones</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#EEF3FA] dark:divide-slate-800/70 text-sm">
-                {filtered.map((u) => {
-                  const isSelf = u.id === currentUser?.id;
-                  return (
-                    <tr
-                      key={u.id}
-                      className="hover:bg-[#F8FBFF] dark:hover:bg-slate-800/40 transition-colors"
-                    >
-                      <td className="py-3 px-4">
-                        <p className="font-semibold text-[#153057] dark:text-slate-100">
-                          {u.username}
+          <>
+            {/* Mobile Cards */}
+            <div className="md:hidden divide-y divide-[#EEF3FA]">
+              {filtered.map((u) => {
+                const isSelf = u.id === currentUser?.id;
+                return (
+                  <div key={u.id} className="p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-sm text-[#153057] truncate">
+                          {u.displayName}
                           {isSelf && (
-                            <span className="ml-2 text-[11px] font-medium text-[#25589D] dark:text-blue-400">
+                            <span className="ml-1.5 text-[11px] font-medium text-[#25589D]">
                               (tú)
                             </span>
                           )}
                         </p>
-                        {u.email && (
-                          <p className="text-xs text-[#6E809B] dark:text-slate-400">{u.email}</p>
-                        )}
-                      </td>
-                      <td className="py-3 px-4">
-                        <p className="font-medium text-[#1F3556] dark:text-slate-200">
-                          {u.displayName}
-                        </p>
-                        <p className="text-xs text-[#6E809B] dark:text-slate-400">
+                        <p className="text-xs font-mono text-[#6E809B]">@{u.username}</p>
+                        <p className="text-xs font-medium text-[#1F3556] mt-0.5 truncate">
                           {u.stationName}
                         </p>
-                      </td>
-                      <td className="py-3 px-4">
+                      </div>
+                      <div className="flex flex-col items-end gap-1 shrink-0">
                         <span
-                          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold ${
+                          className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10.5px] font-semibold ${
                             u.role === 'admin'
-                              ? 'bg-[#E9F0FA] text-[#1E4178] dark:bg-blue-950/60 dark:text-blue-300'
-                              : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                              ? 'bg-[#E9F0FA] text-[#1E4178]'
+                              : 'bg-slate-100 text-slate-700'
                           }`}
                         >
-                          {u.role === 'admin' ? 'Administrador' : 'Usuario'}
+                          {u.role === 'admin' ? 'Admin' : 'Usuario'}
                         </span>
-                      </td>
-                      <td className="py-3 px-4 text-center font-mono text-xs text-[#314A6E] dark:text-slate-300">
-                        {u.mobileDeviceCount}/{u.maxMobileDevices}
-                      </td>
-                      <td className="py-3 px-4 text-center font-mono text-xs text-[#314A6E] dark:text-slate-300">
-                        {u.desktopDeviceCount}/{u.maxDesktopDevices}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span
-                          className={`inline-flex items-center gap-1 text-xs font-semibold ${
-                            u.active
-                              ? 'text-[#1E6B4B] dark:text-emerald-400'
-                              : 'text-[#A33737] dark:text-red-400'
-                          }`}
+                        {u.isSpecialist && u.role !== 'admin' && (
+                          <span className="inline-flex items-center gap-0.5 rounded-md bg-[#FBECEC] px-2 py-0.5 text-[10px] font-semibold text-[#A33737]">
+                            <Sparkles className="h-2.5 w-2.5" />
+                            Especialista
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 rounded-lg border border-[#E5ECF6] bg-[#F7FAFE] p-2.5 text-[11px] text-[#314A6E]">
+                      <div className="min-w-0">
+                        <p className="text-[#7D90AD]">Contacto</p>
+                        <p className="truncate font-medium">{u.phone || '—'}</p>
+                        <p className="truncate text-[#6E809B]">{u.email || '—'}</p>
+                      </div>
+                      <div>
+                        <p className="text-[#7D90AD]">Equipos activos</p>
+                        <p className="font-mono font-semibold">
+                          Móvil: {u.mobileDeviceCount}/{u.maxMobileDevices}
+                        </p>
+                        <p className="font-mono font-semibold">
+                          PC: {u.desktopDeviceCount}/{u.maxDesktopDevices}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <span
+                        className={`inline-flex items-center gap-1 text-xs font-semibold ${
+                          u.active ? 'text-[#1E6B4B]' : 'text-[#A33737]'
+                        }`}
+                      >
+                        {u.active ? (
+                          <>
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Activo
+                          </>
+                        ) : (
+                          <>
+                            <UserX className="h-3.5 w-3.5" /> Inactivo
+                          </>
+                        )}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openEdit(u)}
+                          title="Editar usuario"
+                          className="inline-flex h-9 px-3 items-center gap-1 rounded-lg border border-[#DCE4EF] text-xs font-semibold text-[#25589D] hover:bg-[#EDF3FB]"
                         >
-                          {u.active ? (
-                            <>
-                              <CheckCircle2 className="h-3.5 w-3.5" /> Activo
-                            </>
-                          ) : (
-                            <>
-                              <UserX className="h-3.5 w-3.5" /> Inactivo
-                            </>
-                          )}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="flex items-center justify-end gap-1.5">
+                          <Edit3 className="h-3.5 w-3.5" />
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setResetTarget(u);
+                            setNewPin('');
+                          }}
+                          title="Restablecer contraseña o PIN"
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#DCE4EF] text-[#1E4178] hover:bg-[#EDF3FB]"
+                        >
+                          <KeyRound className="h-4 w-4" />
+                        </button>
+                        {!isSelf && (
                           <button
                             type="button"
-                            onClick={() => openEdit(u)}
-                            title="Editar usuario"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DCE4EF] dark:border-slate-700 text-[#25589D] dark:text-blue-300 hover:bg-[#EDF3FB] dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                            onClick={() => void handleToggleActive(u)}
+                            title={u.active ? 'Desactivar cuenta' : 'Reactivar cuenta'}
+                            className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border ${
+                              u.active
+                                ? 'border-[#EBCACA] text-[#A33737] hover:bg-[#FDF2F2]'
+                                : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
+                            }`}
                           >
-                            <Edit3 className="h-3.5 w-3.5" />
+                            {u.active ? (
+                              <UserX className="h-4 w-4" />
+                            ) : (
+                              <UserCheck className="h-4 w-4" />
+                            )}
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setResetTarget(u);
-                              setNewPin('');
-                            }}
-                            title="Restablecer contraseña o PIN"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DCE4EF] dark:border-slate-700 text-[#1E4178] dark:text-slate-200 hover:bg-[#EDF3FB] dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                          >
-                            <KeyRound className="h-3.5 w-3.5" />
-                          </button>
-                          {!isSelf && (
-                            <button
-                              type="button"
-                              onClick={() => void handleToggleActive(u)}
-                              title={u.active ? 'Desactivar cuenta' : 'Reactivar cuenta'}
-                              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
-                                u.active
-                                  ? 'border-[#EBCACA] dark:border-red-900/50 text-[#A33737] dark:text-red-400 hover:bg-[#FDF2F2] dark:hover:bg-red-950/40'
-                                  : 'border-emerald-200 dark:border-emerald-900/50 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#E5ECF6] bg-[#F7FAFE] text-[11px] font-semibold uppercase tracking-wider text-[#5B708F]">
+                    <th className="py-3 px-4">Nombre y usuario</th>
+                    <th className="py-3 px-4">Contacto</th>
+                    <th className="py-3 px-4">Emisora</th>
+                    <th className="py-3 px-4">Rol</th>
+                    <th className="py-3 px-4 text-center">Móviles</th>
+                    <th className="py-3 px-4 text-center">PCs</th>
+                    <th className="py-3 px-4">Estado</th>
+                    <th className="py-3 px-4 text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EEF3FA] text-sm">
+                  {filtered.map((u) => {
+                    const isSelf = u.id === currentUser?.id;
+                    return (
+                      <tr
+                        key={u.id}
+                        className="hover:bg-[#F8FBFF] transition-colors"
+                      >
+                        <td className="py-3 px-4">
+                          <p className="font-semibold text-[#153057]">
+                            {u.displayName}
+                            {isSelf && (
+                              <span className="ml-2 text-[11px] font-medium text-[#25589D]">
+                                (tú)
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-xs font-mono text-[#6E809B]">@{u.username}</p>
+                        </td>
+                        <td className="py-3 px-4 text-xs text-[#314A6E]">
+                          <p className="inline-flex items-center gap-1">
+                            <Phone className="h-3 w-3 text-[#7D90AD]" />
+                            {u.phone || '—'}
+                          </p>
+                          <p className="text-[#6E809B] mt-0.5">{u.email || '—'}</p>
+                        </td>
+                        <td className="py-3 px-4">
+                          <p className="text-sm font-medium text-[#1F3556]">
+                            {u.stationName}
+                          </p>
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="flex flex-col items-start gap-1">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold ${
+                                u.role === 'admin'
+                                  ? 'bg-[#E9F0FA] text-[#1E4178]'
+                                  : 'bg-slate-100 text-slate-700'
                               }`}
                             >
-                              {u.active ? (
-                                <UserX className="h-3.5 w-3.5" />
-                              ) : (
-                                <UserCheck className="h-3.5 w-3.5" />
-                              )}
+                              {u.role === 'admin' ? 'Administrador' : 'Usuario'}
+                            </span>
+                            {u.isSpecialist && u.role !== 'admin' && (
+                              <span className="inline-flex items-center gap-1 rounded-md bg-[#FBECEC] px-2 py-0.5 text-[11px] font-semibold text-[#A33737]">
+                                <Sparkles className="h-3 w-3" />
+                                Especialista
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 text-center font-mono text-xs text-[#314A6E]">
+                          {u.mobileDeviceCount}/{u.maxMobileDevices}
+                        </td>
+                        <td className="py-3 px-4 text-center font-mono text-xs text-[#314A6E]">
+                          {u.desktopDeviceCount}/{u.maxDesktopDevices}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`inline-flex items-center gap-1 text-xs font-semibold ${
+                              u.active ? 'text-[#1E6B4B]' : 'text-[#A33737]'
+                            }`}
+                          >
+                            {u.active ? (
+                              <>
+                                <CheckCircle2 className="h-3.5 w-3.5" /> Activo
+                              </>
+                            ) : (
+                              <>
+                                <UserX className="h-3.5 w-3.5" /> Inactivo
+                              </>
+                            )}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openEdit(u)}
+                              title="Editar usuario"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DCE4EF] text-[#25589D] hover:bg-[#EDF3FB] transition-colors cursor-pointer"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
                             </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setResetTarget(u);
+                                setNewPin('');
+                              }}
+                              title="Restablecer contraseña o PIN"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DCE4EF] text-[#1E4178] hover:bg-[#EDF3FB] transition-colors cursor-pointer"
+                            >
+                              <KeyRound className="h-3.5 w-3.5" />
+                            </button>
+                            {!isSelf && (
+                              <button
+                                type="button"
+                                onClick={() => void handleToggleActive(u)}
+                                title={u.active ? 'Desactivar cuenta' : 'Reactivar cuenta'}
+                                className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+                                  u.active
+                                    ? 'border-[#EBCACA] text-[#A33737] hover:bg-[#FDF2F2]'
+                                    : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
+                                }`}
+                              >
+                                {u.active ? (
+                                  <UserX className="h-3.5 w-3.5" />
+                                ) : (
+                                  <UserCheck className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </SurfaceCard>
 
@@ -407,7 +652,7 @@ export const UsersAdminView: React.FC = () => {
           onClick={() => setModalOpen(false)}
         >
           <div
-            className="w-full max-w-lg rounded-2xl border border-[#DCE4EF] dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden"
+            className="w-full max-w-lg rounded-2xl border border-[#DCE4EF] bg-white shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3 bg-[#1E4178] px-5 py-4 text-white">
@@ -417,8 +662,8 @@ export const UsersAdminView: React.FC = () => {
                 </h3>
                 <p className="text-xs text-blue-100/85 mt-0.5">
                   {form.id
-                    ? 'Actualiza los datos visibles y el rol de la cuenta.'
-                    : 'Las cuentas nuevas comienzan con catálogo vacío para cargar su propia emisora.'}
+                    ? 'Actualiza los datos de contacto, emisora y rol de la cuenta.'
+                    : 'Completa los datos personales, de contacto y la emisora asignada.'}
                 </p>
               </div>
               <button
@@ -432,25 +677,9 @@ export const UsersAdminView: React.FC = () => {
             </div>
 
             <form onSubmit={handleSave} className="p-5 space-y-4">
-              {!form.id && (
-                <div>
-                  <label className="block text-xs font-semibold text-[#153057] dark:text-slate-200 mb-1">
-                    Nombre de usuario *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={form.username}
-                    onChange={(e) => setForm((prev) => ({ ...prev, username: e.target.value }))}
-                    placeholder="ej. emisora.norte"
-                    className={fieldClassName}
-                  />
-                </div>
-              )}
-
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-semibold text-[#153057] dark:text-slate-200 mb-1">
+                  <label className="block text-xs font-semibold text-[#153057] mb-1">
                     Nombre completo *
                   </label>
                   <input
@@ -463,8 +692,37 @@ export const UsersAdminView: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#153057] dark:text-slate-200 mb-1">
-                    Correo electrónico (opcional)
+                  <label className="block text-xs font-semibold text-[#153057] mb-1">
+                    Nombre de usuario {form.id ? '' : '*'}
+                  </label>
+                  <input
+                    type="text"
+                    required={!form.id}
+                    disabled={Boolean(form.id)}
+                    value={form.username}
+                    onChange={(e) => setForm((prev) => ({ ...prev, username: e.target.value }))}
+                    placeholder="ej. emisora.norte"
+                    className={`${fieldClassName} disabled:bg-slate-100 disabled:text-slate-500`}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-semibold text-[#153057] mb-1">
+                    Número de móvil
+                  </label>
+                  <input
+                    type="tel"
+                    value={form.phone}
+                    onChange={(e) => setForm((prev) => ({ ...prev, phone: e.target.value }))}
+                    placeholder="ej. +53 5 123 4567"
+                    className={fieldClassName}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#153057] mb-1">
+                    Correo electrónico
                   </label>
                   <input
                     type="email"
@@ -478,39 +736,91 @@ export const UsersAdminView: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-semibold text-[#153057] dark:text-slate-200 mb-1">
-                    Nombre de la emisora / espacio
-                  </label>
-                  <input
-                    type="text"
-                    value={form.stationName}
-                    onChange={(e) => setForm((prev) => ({ ...prev, stationName: e.target.value }))}
-                    placeholder="SRG Música"
-                    className={fieldClassName}
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#153057] dark:text-slate-200 mb-1">
-                    Rol
+                  <label className="block text-xs font-semibold text-[#153057] mb-1">
+                    Rol / Perfil
                   </label>
                   <select
-                    value={form.role}
+                    value={currentProfile}
                     disabled={form.id === currentUser?.id}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, role: e.target.value as UserRole }))
-                    }
-                    className={fieldClassName}
+                    onChange={(e) => handleProfileChange(e.target.value as AccountProfile)}
+                    className={`${fieldClassName} disabled:bg-slate-100 disabled:text-slate-500`}
                   >
                     <option value="user">Usuario estándar</option>
+                    <option
+                      value="specialist"
+                      disabled={Boolean(existingOtherSpecialist)}
+                    >
+                      {existingOtherSpecialist
+                        ? `Especialista (ocupado por @${existingOtherSpecialist.username})`
+                        : 'Especialista (CMKX Radio Bayamo)'}
+                    </option>
                     <option value="admin">Administrador</option>
                   </select>
                 </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#153057] mb-1">
+                    Emisora {form.role === 'user' ? '*' : ''}
+                  </label>
+                  {form.role === 'admin' ? (
+                    <input
+                      type="text"
+                      disabled
+                      value="SRG Música (Administración general)"
+                      className={`${fieldClassName} bg-slate-100 text-slate-500`}
+                    />
+                  ) : form.isSpecialist ? (
+                    <select
+                      disabled
+                      value={RADIO_BAYAMO_STATION}
+                      className={`${fieldClassName} bg-slate-100 text-slate-600`}
+                    >
+                      <option value={RADIO_BAYAMO_STATION}>{RADIO_BAYAMO_STATION}</option>
+                    </select>
+                  ) : (
+                    <select
+                      required
+                      value={form.stationName}
+                      onChange={(e) =>
+                        setForm((prev) => ({ ...prev, stationName: e.target.value }))
+                      }
+                      className={fieldClassName}
+                    >
+                      <option value="">Selecciona una emisora...</option>
+                      {OFFICIAL_STATIONS.map((station) => {
+                        const info = stationAvailability.get(station);
+                        const available = Boolean(info?.availableForRegular);
+                        let suffix = '';
+                        if (info?.regularUser) {
+                          suffix = ` — Ocupada (@${info.regularUser.username})`;
+                        } else if (info?.isBayamo && info.specialistUser) {
+                          suffix = ` — Disponible (Especialista: @${info.specialistUser.username})`;
+                        }
+                        return (
+                          <option key={station} value={station} disabled={!available}>
+                            {station}
+                            {suffix}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  )}
+                </div>
               </div>
+
+              {form.role === 'user' && (
+                <p className="text-[11px] leading-relaxed text-[#5B708F] bg-[#F7FAFE] border border-[#E5ECF6] rounded-lg px-3 py-2">
+                  Cada emisora admite <strong>1 usuario</strong>.{' '}
+                  <strong>{RADIO_BAYAMO_STATION}</strong> es la excepción: admite al{' '}
+                  <strong>único Especialista</strong> del sistema y a <strong>1 usuario</strong> de
+                  producción adicional.
+                </p>
+              )}
 
               {!form.id && (
                 <>
                   <div>
-                    <label className="block text-xs font-semibold text-[#153057] dark:text-slate-200 mb-1">
+                    <label className="block text-xs font-semibold text-[#153057] mb-1">
                       Contraseña / PIN inicial *
                     </label>
                     <input
@@ -523,20 +833,22 @@ export const UsersAdminView: React.FC = () => {
                       className={fieldClassName}
                     />
                   </div>
-                  <label className="flex items-start gap-2.5 rounded-lg border border-[#DCE4EF] dark:border-slate-700 bg-[#F7FAFE] dark:bg-slate-800/50 p-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={form.seedDefaultCatalog}
-                      onChange={(e) =>
-                        setForm((prev) => ({ ...prev, seedDefaultCatalog: e.target.checked }))
-                      }
-                      className="mt-0.5 rounded border-[#B7C7DF]"
-                    />
-                    <span className="text-xs text-[#314A6E] dark:text-slate-300 leading-relaxed">
-                      <strong>Cargar catálogo de ejemplo (29 programas).</strong> Si lo dejas
-                      desmarcado, el usuario empezará vacío para cargar los programas de su emisora.
-                    </span>
-                  </label>
+                  {form.role === 'user' && (
+                    <label className="flex items-start gap-2.5 rounded-lg border border-[#DCE4EF] bg-[#F7FAFE] p-3 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={form.seedDefaultCatalog}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, seedDefaultCatalog: e.target.checked }))
+                        }
+                        className="mt-0.5 rounded border-[#B7C7DF]"
+                      />
+                      <span className="text-xs text-[#314A6E] leading-relaxed">
+                        <strong>Cargar catálogo de ejemplo (29 programas).</strong> Si lo dejas
+                        desmarcado, el usuario empezará vacío para cargar los programas de su emisora.
+                      </span>
+                    </label>
+                  )}
                 </>
               )}
 
@@ -566,7 +878,7 @@ export const UsersAdminView: React.FC = () => {
           onClick={() => setResetTarget(null)}
         >
           <div
-            className="w-full max-w-md rounded-2xl border border-[#DCE4EF] dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden"
+            className="w-full max-w-md rounded-2xl border border-[#DCE4EF] bg-white shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3 bg-[#1E4178] px-5 py-4 text-white">
@@ -590,7 +902,7 @@ export const UsersAdminView: React.FC = () => {
 
             <form onSubmit={handleResetPassword} className="p-5 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-[#153057] dark:text-slate-200 mb-1">
+                <label className="block text-xs font-semibold text-[#153057] mb-1">
                   Nueva contraseña o PIN *
                 </label>
                 <input

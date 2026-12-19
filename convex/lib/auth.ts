@@ -21,6 +21,19 @@ export interface RolePermissionsDTO {
   updatedByUsername?: string;
 }
 
+export interface SpecialistPermissionsDTO {
+  role: 'specialist';
+  viewAllStations: boolean;
+  viewGeneralStats: boolean;
+  viewIncidentalStats: boolean;
+  viewInstrumentalStats: boolean;
+  exportStatsReports: boolean;
+  switchWorkspaceMode: boolean;
+  manageOwnPin: boolean;
+  updatedAt: string;
+  updatedByUsername?: string;
+}
+
 export const DEFAULT_USER_PERMISSIONS: Omit<RolePermissionsDTO, 'updatedAt'> = {
   role: 'user',
   registerDeliveries: true,
@@ -28,6 +41,17 @@ export const DEFAULT_USER_PERMISSIONS: Omit<RolePermissionsDTO, 'updatedAt'> = {
   exportReports: true,
   manageBackups: true,
   viewAnalytics: true,
+  manageOwnPin: true,
+};
+
+export const DEFAULT_SPECIALIST_PERMISSIONS: Omit<SpecialistPermissionsDTO, 'updatedAt'> = {
+  role: 'specialist',
+  viewAllStations: true,
+  viewGeneralStats: true,
+  viewIncidentalStats: true,
+  viewInstrumentalStats: true,
+  exportStatsReports: true,
+  switchWorkspaceMode: true,
   manageOwnPin: true,
 };
 
@@ -179,6 +203,16 @@ export function validateEmail(raw?: string): string | undefined {
   return clean;
 }
 
+export function validatePhone(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const clean = raw.trim().replace(/\s+/g, ' ');
+  if (!clean) return undefined;
+  if (clean.length < 6 || clean.length > 30 || !/^[0-9+\-() ]+$/.test(clean)) {
+    throw new ConvexError('El número de móvil no tiene un formato válido.');
+  }
+  return clean;
+}
+
 export function validatePasswordOrPin(raw: string): string {
   const trimmed = raw.trim();
   if (trimmed.length < 4 || trimmed.length > 64) {
@@ -205,9 +239,11 @@ export interface SafeUserDTO {
   id: Id<'users'>;
   username: string;
   email?: string;
+  phone?: string;
   displayName: string;
   stationName: string;
   role: 'admin' | 'user';
+  isSpecialist: boolean;
   active: boolean;
   mustChangePassword: boolean;
   createdAt: string;
@@ -220,9 +256,11 @@ export function toSafeUser(user: Doc<'users'>): SafeUserDTO {
     id: user._id,
     username: user.username,
     email: user.email,
+    phone: user.phone,
     displayName: user.displayName,
     stationName: user.stationName || 'SRG Música',
     role: user.role,
+    isSpecialist: Boolean(user.isSpecialist && user.role !== 'admin'),
     active: user.active,
     mustChangePassword: Boolean(user.mustChangePassword),
     createdAt: user.createdAt,
@@ -267,6 +305,35 @@ export async function getEffectiveRolePermissions(
     manageBackups: doc.manageBackups,
     viewAnalytics: doc.viewAnalytics,
     manageOwnPin: doc.manageOwnPin,
+    updatedAt: doc.updatedAt,
+    updatedByUsername: doc.updatedByUsername,
+  };
+}
+
+export async function getEffectiveSpecialistPermissions(
+  ctx: QueryCtx | MutationCtx
+): Promise<SpecialistPermissionsDTO> {
+  const doc = await ctx.db
+    .query('rolePermissions')
+    .withIndex('by_role', (q) => q.eq('role', 'specialist'))
+    .first();
+
+  if (!doc) {
+    return {
+      ...DEFAULT_SPECIALIST_PERMISSIONS,
+      updatedAt: new Date(0).toISOString(),
+    };
+  }
+
+  return {
+    role: 'specialist',
+    viewAllStations: doc.viewAllStations ?? true,
+    viewGeneralStats: doc.viewGeneralStats ?? true,
+    viewIncidentalStats: doc.viewIncidentalStats ?? true,
+    viewInstrumentalStats: doc.viewInstrumentalStats ?? true,
+    exportStatsReports: doc.exportStatsReports ?? true,
+    switchWorkspaceMode: doc.switchWorkspaceMode ?? true,
+    manageOwnPin: doc.manageOwnPin ?? true,
     updatedAt: doc.updatedAt,
     updatedByUsername: doc.updatedByUsername,
   };
@@ -349,6 +416,21 @@ export async function requireProductionUser(
     throw new ConvexError('Tu rol no tiene permiso para realizar esta acción.');
   }
   return { ...result, permissions };
+}
+
+/**
+ * Verifies specialist permission strictly against the user's account record in Convex,
+ * never by display name or client flags. Admin accounts can never act as specialists.
+ */
+export async function requireSpecialist(
+  ctx: QueryCtx | MutationCtx,
+  sessionToken: string
+): Promise<{ user: Doc<'users'>; session: Doc<'sessions'>; device: Doc<'devices'> | null }> {
+  const result = await requireSession(ctx, sessionToken);
+  if (result.user.role === 'admin' || result.user.isSpecialist !== true) {
+    throw new ConvexError('Acceso restringido: esta cuenta no tiene permisos de Especialista.');
+  }
+  return result;
 }
 
 export async function revokeAllUserSessions(

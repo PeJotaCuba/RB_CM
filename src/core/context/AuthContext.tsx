@@ -224,15 +224,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         platformHint: device.platformHint,
       });
 
-      if (res.status === 'device_limit') {
-        return {
-          unlinkToken: res.unlinkToken,
-          deviceType: res.deviceType,
-          limit: res.limit,
-          activeDevices: res.activeDevices as LinkedDeviceSummary[],
-        };
-      }
-
       setDeviceRevoked(false);
       applySession(
         res.sessionToken,

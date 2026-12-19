@@ -287,6 +287,33 @@ export async function selectDefaultDirectory(): Promise<{
       mode: 'readwrite',
     });
 
+    // Enforce distinct folders between User, Specialist, and Admin modes
+    const handleExt = handle as DirectoryHandleWithExtensions & {
+      isSameEntry?: (other: FileSystemHandle) => Promise<boolean>;
+    };
+    const otherScopes: Array<{ key: string; label: string }> = [
+      { key: 'directoryHandle_specialist', label: 'Especialista' },
+      { key: 'directoryHandle_admin', label: 'Administrador' },
+    ];
+    for (const other of otherScopes) {
+      const otherHandle = await getSetting<FileSystemDirectoryHandle | null>(other.key, null);
+      if (!otherHandle) continue;
+      try {
+        const isSame =
+          typeof handleExt.isSameEntry === 'function'
+            ? await handleExt.isSameEntry(otherHandle)
+            : otherHandle.name === handle.name;
+        if (isSame) {
+          return {
+            success: false,
+            error: `Esta carpeta ya está asignada al modo ${other.label}. Selecciona una carpeta distinta para el modo Usuario.`,
+          };
+        }
+      } catch {
+        // ignore stale handles
+      }
+    }
+
     const permHandle = handle as DirectoryHandleWithExtensions;
     if (permHandle.requestPermission) {
       const perm = await permHandle.requestPermission({ mode: 'readwrite' });

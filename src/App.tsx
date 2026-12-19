@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { ConvexProvider } from 'convex/react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { api } from '../convex/_generated/api';
+import { ConvexProvider, useQuery } from 'convex/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AlertTriangle, X } from 'lucide-react';
 import { AdminDevicesView } from './core/components/admin/AdminDevicesView';
@@ -13,6 +14,7 @@ import {
   FolderSetupGate,
 } from './core/components/FolderSetupGate';
 import { LoginView } from './core/components/LoginView';
+import { ScopedFolderGateModal } from './core/components/ScopedFolderGateModal';
 import { ToastProvider, useToast } from './core/components/ToastProvider';
 import { UsersAdminView } from './core/components/UsersAdminView';
 import { RadioBayamoBrandMark } from './core/components/ui';
@@ -20,6 +22,11 @@ import { AuthProvider, useAuth } from './core/context/AuthContext';
 import { db, setSetting } from './core/db/database';
 import { useAutoBackup } from './core/hooks/useAutoBackup';
 import { useTheme } from './core/hooks/useTheme';
+import {
+  archiveAndClearAuditLogs,
+  saveAdminConfigBackup,
+  saveSpecialistBackupSnapshot,
+} from './core/services/adminStorageService';
 import {
   runAutoBackupNow,
   type AutoBackupStateStatus,
@@ -35,6 +42,11 @@ import {
   markOnboardingCompleted,
 } from './core/services/onboardingService';
 import {
+  getScopedDirectoryStatus,
+  hasScopedFolderSessionSkip,
+  type ScopedDirectoryStatus,
+} from './core/services/scopedFolderService';
+import {
   flushSyncNow,
   getSyncStatus,
   hydrateWorkspaceFromCache,
@@ -47,12 +59,16 @@ import type {
   AdminViewId,
   AuthUser,
   DeliveryRecord,
+  EstadisticasViewId,
   ProduccionesViewId,
   Program,
+  SpecialistStationOption,
   SyncStatusState,
   ViewId,
+  WorkspaceMode,
   WorkspaceUserSettings,
 } from './core/types';
+import { EstadisticasView } from './modules/estadisticas/EstadisticasView';
 import { MondayPendingReportModal } from './modules/producciones/components/MondayPendingReportModal';
 import { OnboardingGuideModal } from './modules/producciones/components/OnboardingGuideModal';
 import { ProduccionesModule } from './modules/producciones/ProduccionesModule';
@@ -61,6 +77,75 @@ import {
   shouldAutoShowMondayPendingReport,
 } from './modules/producciones/services/mondayReportService';
 import { formatFullDateEs, getTodayKey } from './modules/producciones/utils/scheduleUtils';
+
+function isEstadisticasView(view: ViewId): view is EstadisticasViewId {
+  return (
+    view === 'stats_generales' ||
+    view === 'stats_incidental' ||
+    view === 'stats_instrumental'
+  );
+}
+
+function isProduccionesView(view: ViewId): view is ProduccionesViewId {
+  return (
+    view === 'dashboard' ||
+    view === 'matriz' ||
+    view === 'agenda' ||
+    view === 'catalogo' ||
+    view === 'reportes' ||
+    view === 'respaldos' ||
+    view === 'guia'
+  );
+}
+
+function getWorkspaceModeStorageKey(userId: string): string {
+  return `srg_musica_workspace_mode_${userId}`;
+}
+
+function getSpecialistStationsCacheKey(userId: string): string {
+  return `srg_musica_specialist_stations_${userId}`;
+}
+
+function readStoredWorkspaceMode(userId: string, canUseSpecialistMode: boolean): WorkspaceMode {
+  if (!canUseSpecialistMode) return 'user';
+  try {
+    return localStorage.getItem(getWorkspaceModeStorageKey(userId)) === 'specialist'
+      ? 'specialist'
+      : 'user';
+  } catch {
+    return 'user';
+  }
+}
+
+function writeStoredWorkspaceMode(userId: string, mode: WorkspaceMode): void {
+  try {
+    localStorage.setItem(getWorkspaceModeStorageKey(userId), mode);
+  } catch {
+    // ignore storage limits
+  }
+}
+
+function readCachedSpecialistStations(userId: string): SpecialistStationOption[] {
+  try {
+    const raw = localStorage.getItem(getSpecialistStationsCacheKey(userId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as SpecialistStationOption[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedSpecialistStations(
+  userId: string,
+  stations: SpecialistStationOption[]
+): void {
+  try {
+    localStorage.setItem(getSpecialistStationsCacheKey(userId), JSON.stringify(stations));
+  } catch {
+    // ignore storage limits
+  }
+}
 
 function shouldRequireFolderGate(status: DirectoryStatus): boolean {
   if (status.state === 'valid') return false;
@@ -79,18 +164,137 @@ function shouldRequireFolderGate(status: DirectoryStatus): boolean {
 
 interface AdminWorkspaceProps {
   currentUser: AuthUser;
+  sessionToken: string;
+  isOfflineSession: boolean;
   onLogout: () => Promise<void>;
 }
 
-function AdminWorkspace({ currentUser, onLogout }: AdminWorkspaceProps) {
-  const { theme, toggleTheme } = useTheme();
+function AdminWorkspace({
+  currentUser,
+  sessionToken,
+  isOfflineSession,
+  onLogout,
+}: AdminWorkspaceProps) {
+  useTheme();
+  const { showToast } = useToast();
   const [activeView, setActiveView] = useState<AdminViewId>('admin_users');
+  const [adminFolderStatus, setAdminFolderStatus] = useState<ScopedDirectoryStatus | null>(null);
+  const [showAdminFolderModal, setShowAdminFolderModal] = useState(false);
+  const lastConfigBackupHashRef = useRef<string>('');
+  const rotationInFlightRef = useRef<boolean>(false);
 
-  const isDark =
-    theme === 'dark' ||
-    (theme === 'system' &&
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const adminBackupSnapshot = useQuery(
+    api.admin.getAdminBackupSnapshot,
+    sessionToken && !isOfflineSession ? { sessionToken } : 'skip'
+  );
+  const archiveStatus = useQuery(
+    api.admin.getAuditArchiveStatus,
+    sessionToken && !isOfflineSession ? { sessionToken } : 'skip'
+  );
+
+  // Check Admin exclusive folder on mount
+  useEffect(() => {
+    let active = true;
+    getScopedDirectoryStatus('admin')
+      .then((status) => {
+        if (!active) return;
+        setAdminFolderStatus(status);
+        if (
+          status.supported &&
+          status.state !== 'valid' &&
+          !hasScopedFolderSessionSkip('admin')
+        ) {
+          setShowAdminFolderModal(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Automatically overwrite SRG_Musica_Admin_Config.json (NO audit logs!) on config changes
+  useEffect(() => {
+    if (!adminBackupSnapshot || adminFolderStatus?.state !== 'valid') return;
+    const comparableHash = JSON.stringify({
+      users: adminBackupSnapshot.users,
+      devices: adminBackupSnapshot.devices,
+      permissions: adminBackupSnapshot.permissions,
+    });
+    if (comparableHash === lastConfigBackupHashRef.current) return;
+
+    const timer = window.setTimeout(() => {
+      void saveAdminConfigBackup(adminBackupSnapshot as unknown as Record<string, unknown>).then(
+        (res) => {
+          if (res.success) {
+            lastConfigBackupHashRef.current = comparableHash;
+          }
+        }
+      );
+    }, 600);
+
+    return () => window.clearTimeout(timer);
+  }, [adminBackupSnapshot, adminFolderStatus?.state]);
+
+  // Automatic 24-hour audit rotation -> write JSON to Admin folder FIRST, then clear Convex
+  const tryRotateAuditLogs = useCallback(async () => {
+    if (
+      rotationInFlightRef.current ||
+      !sessionToken ||
+      isOfflineSession ||
+      !archiveStatus?.readyFor24hRotation ||
+      adminFolderStatus?.state !== 'valid'
+    ) {
+      return;
+    }
+    rotationInFlightRef.current = true;
+    try {
+      const res = await archiveAndClearAuditLogs(sessionToken, currentUser.username);
+      if (res.success && res.reason !== 'empty') {
+        showToast({
+          title: 'Respaldo diario de auditoría completado',
+          description: `Se archivaron ${res.eventCount ?? 0} eventos en "${res.filename}" y se limpió el historial en la nube.`,
+          variant: 'success',
+        });
+      }
+    } finally {
+      rotationInFlightRef.current = false;
+    }
+  }, [
+    sessionToken,
+    isOfflineSession,
+    archiveStatus?.readyFor24hRotation,
+    adminFolderStatus?.state,
+    currentUser.username,
+    showToast,
+  ]);
+
+  useEffect(() => {
+    void tryRotateAuditLogs();
+    const interval = window.setInterval(() => {
+      void tryRotateAuditLogs();
+    }, 60000);
+    return () => window.clearInterval(interval);
+  }, [tryRotateAuditLogs]);
+
+  const handleOpenAdminFolderModal = async () => {
+    const fresh = await getScopedDirectoryStatus('admin');
+    setAdminFolderStatus(fresh);
+    setShowAdminFolderModal(true);
+  };
+
+  const handleAdminFolderComplete = (next: ScopedDirectoryStatus) => {
+    setAdminFolderStatus(next);
+    setShowAdminFolderModal(false);
+    if (next.state === 'valid' && next.folderName) {
+      lastConfigBackupHashRef.current = '';
+      showToast({
+        title: 'Carpeta de Administración lista',
+        description: `La configuración y los archivos diarios de auditoría se guardarán en "${next.folderName}".`,
+        variant: 'success',
+      });
+    }
+  };
 
   const renderView = () => {
     switch (activeView) {
@@ -101,26 +305,46 @@ function AdminWorkspace({ currentUser, onLogout }: AdminWorkspaceProps) {
       case 'admin_permissions':
         return <AdminPermissionsView />;
       case 'admin_sync':
-        return <AdminSyncView />;
+        return (
+          <AdminSyncView
+            adminFolderName={adminFolderStatus?.folderName ?? null}
+            onRequestChangeAdminFolder={() => void handleOpenAdminFolderModal()}
+          />
+        );
     }
   };
 
   return (
-    <AdminShell
-      currentUser={currentUser}
-      activeView={activeView}
-      onNavigate={setActiveView}
-      onLogout={() => void onLogout()}
-      isDark={isDark}
-      onToggleTheme={toggleTheme}
-    >
-      {renderView()}
-    </AdminShell>
+    <>
+      <AdminShell
+        currentUser={currentUser}
+        activeView={activeView}
+        onNavigate={setActiveView}
+        onLogout={() => void onLogout()}
+        adminFolderName={adminFolderStatus?.folderName ?? null}
+        onChangeAdminFolder={() => void handleOpenAdminFolderModal()}
+      >
+        {renderView()}
+      </AdminShell>
+
+      {adminFolderStatus && (
+        <ScopedFolderGateModal
+          open={showAdminFolderModal}
+          scope="admin"
+          title="Carpeta de Administración"
+          description="Elige una carpeta exclusiva para el Administrador. Allí se guardará automáticamente la configuración del sistema (SRG_Musica_Admin_Config.json, sin registros de auditoría) y los respaldos JSON diarios de auditoría antes de limpiar la nube cada 24 horas."
+          initialStatus={adminFolderStatus}
+          onComplete={handleAdminFolderComplete}
+          onClose={() => setShowAdminFolderModal(false)}
+        />
+      )}
+    </>
   );
 }
 
 interface ProductionWorkspaceProps {
   currentUser: AuthUser;
+  sessionToken: string;
   deviceRevoked: boolean;
   onAcknowledgeRevoked: () => void;
   onLogout: () => Promise<void>;
@@ -128,12 +352,19 @@ interface ProductionWorkspaceProps {
 
 function ProductionWorkspace({
   currentUser,
+  sessionToken,
   deviceRevoked,
   onAcknowledgeRevoked,
   onLogout,
 }: ProductionWorkspaceProps) {
   const { showToast } = useToast();
-  const { theme, setTheme, toggleTheme } = useTheme();
+  useTheme();
+
+  // Strictly bound to the server-verified account flag (never displayName or username)
+  const canUseSpecialistMode = Boolean(
+    currentUser.isSpecialist && currentUser.role !== 'admin'
+  );
+
   const [ready, setReady] = useState(false);
   const [cacheHydrated, setCacheHydrated] = useState(false);
   const [initialDirStatus, setInitialDirStatus] = useState<DirectoryStatus | null>(null);
@@ -143,13 +374,164 @@ function ProductionWorkspace({
     open: false,
     isAuto: false,
   });
-  const [activeView, setActiveView] = useState<ProduccionesViewId>('dashboard');
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(() =>
+    readStoredWorkspaceMode(currentUser.id, canUseSpecialistMode)
+  );
+  const [activeView, setActiveView] = useState<ProduccionesViewId | EstadisticasViewId>(() =>
+    readStoredWorkspaceMode(currentUser.id, canUseSpecialistMode) === 'specialist'
+      ? 'stats_generales'
+      : 'dashboard'
+  );
+  const [specialistStations, setSpecialistStations] = useState<SpecialistStationOption[]>(() =>
+    canUseSpecialistMode ? readCachedSpecialistStations(currentUser.id) : []
+  );
+  const [specialistLoading, setSpecialistLoading] = useState(false);
+  const [specialistError, setSpecialistError] = useState<string | null>(null);
+  const [selectedStationId, setSelectedStationId] = useState<string>('all');
+  const [specialistFolderStatus, setSpecialistFolderStatus] =
+    useState<ScopedDirectoryStatus | null>(null);
+  const [showSpecialistFolderModal, setShowSpecialistFolderModal] = useState(false);
+  const lastSpecialistBackupHashRef = useRef<string>('');
 
   const [programs, setPrograms] = useState<Program[]>([]);
   const [deliveries, setDeliveries] = useState<DeliveryRecord[]>([]);
   const [workspaceSettings, setWorkspaceSettings] = useState<WorkspaceUserSettings | null>(null);
   const [syncState, setSyncState] = useState<SyncStatusState>(() => getSyncStatus());
   const [revokedNoticeDismissed, setRevokedNoticeDismissed] = useState(false);
+
+  // Check Specialist exclusive folder when entering Specialist mode
+  useEffect(() => {
+    if (!canUseSpecialistMode || workspaceMode !== 'specialist') return;
+    let active = true;
+    getScopedDirectoryStatus('specialist')
+      .then((status) => {
+        if (!active) return;
+        setSpecialistFolderStatus(status);
+        if (
+          status.supported &&
+          status.state !== 'valid' &&
+          !hasScopedFolderSessionSkip('specialist')
+        ) {
+          setShowSpecialistFolderModal(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [canUseSpecialistMode, workspaceMode]);
+
+  // Persist specialist snapshot to the exclusive Specialist folder whenever metadata updates
+  useEffect(() => {
+    if (
+      !canUseSpecialistMode ||
+      workspaceMode !== 'specialist' ||
+      specialistFolderStatus?.state !== 'valid'
+    ) {
+      return;
+    }
+    const payload = {
+      schemaVersion: 1,
+      app: 'SRG Música',
+      scope: 'specialist',
+      username: currentUser.username,
+      displayName: currentUser.displayName,
+      selectedStationId,
+      stations: specialistStations,
+    };
+    const hash = JSON.stringify(payload);
+    if (hash === lastSpecialistBackupHashRef.current) return;
+
+    const timer = window.setTimeout(() => {
+      void saveSpecialistBackupSnapshot({
+        ...payload,
+        updatedAt: new Date().toISOString(),
+      }).then((res) => {
+        if (res.success) {
+          lastSpecialistBackupHashRef.current = hash;
+        }
+      });
+    }, 500);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    canUseSpecialistMode,
+    workspaceMode,
+    specialistFolderStatus?.state,
+    currentUser.username,
+    currentUser.displayName,
+    selectedStationId,
+    specialistStations,
+  ]);
+
+  const handleOpenSpecialistFolderModal = async () => {
+    const fresh = await getScopedDirectoryStatus('specialist');
+    setSpecialistFolderStatus(fresh);
+    setShowSpecialistFolderModal(true);
+  };
+
+  const handleSpecialistFolderComplete = (next: ScopedDirectoryStatus) => {
+    setSpecialistFolderStatus(next);
+    setShowSpecialistFolderModal(false);
+    if (next.state === 'valid' && next.folderName) {
+      lastSpecialistBackupHashRef.current = '';
+      showToast({
+        title: 'Carpeta de Especialista lista',
+        description: `Los respaldos del modo Especialista se guardarán en "${next.folderName}".`,
+        variant: 'success',
+      });
+    }
+  };
+
+  // Enforce immediate downgrade if server flag is revoked on session refresh
+  useEffect(() => {
+    if (!canUseSpecialistMode && workspaceMode === 'specialist') {
+      setWorkspaceMode('user');
+      writeStoredWorkspaceMode(currentUser.id, 'user');
+      if (isEstadisticasView(activeView)) {
+        setActiveView('stats_generales');
+      }
+      setSpecialistStations([]);
+    }
+  }, [canUseSpecialistMode, workspaceMode, currentUser.id, activeView]);
+
+  const loadSpecialistStations = useCallback(async () => {
+    if (!canUseSpecialistMode || !sessionToken || !convexClient) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+    setSpecialistLoading(true);
+    setSpecialistError(null);
+    try {
+      const result = await convexClient.query(api.estadisticas.getSpecialistStations, {
+        sessionToken,
+      });
+      setSpecialistStations(result.stations);
+      writeCachedSpecialistStations(currentUser.id, result.stations);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'No se pudieron cargar las emisoras.';
+      if (message.toLowerCase().includes('acceso restringido')) {
+        setWorkspaceMode('user');
+        writeStoredWorkspaceMode(currentUser.id, 'user');
+        setSpecialistStations([]);
+        setSpecialistError(null);
+        showToast({
+          title: 'Acceso restringido',
+          description: 'Esta cuenta no tiene permiso para usar el modo Especialista.',
+          variant: 'error',
+        });
+      } else {
+        setSpecialistError(message);
+      }
+    } finally {
+      setSpecialistLoading(false);
+    }
+  }, [canUseSpecialistMode, sessionToken, currentUser.id, showToast]);
+
+  useEffect(() => {
+    if (canUseSpecialistMode) {
+      void loadSpecialistStations();
+    }
+  }, [canUseSpecialistMode, loadSpecialistStations]);
 
   // Subscribe to offline-first syncEngine state & immediately hydrate local cache
   useEffect(() => {
@@ -213,7 +595,14 @@ function ProductionWorkspace({
     };
   }, []);
 
-  const stationName = workspaceSettings?.stationName || currentUser.stationName || 'SRG Música';
+  const stationName = useMemo(() => {
+    const settingsStation = workspaceSettings?.stationName?.trim();
+    const userStation = currentUser.stationName?.trim();
+    if (settingsStation && settingsStation !== 'SRG Música') {
+      return settingsStation;
+    }
+    return userStation || settingsStation || 'SRG Música';
+  }, [workspaceSettings?.stationName, currentUser.stationName]);
 
   // Automatic local JSON backup on every data change inside the selected folder
   useAutoBackup(ready && cacheHydrated, programs, deliveries, stationName);
@@ -275,27 +664,37 @@ function ProductionWorkspace({
     (settingsMap.get('autoBackupStatus') as AutoBackupStateStatus | undefined) || 'idle';
   const autoBackupError = (settingsMap.get('autoBackupError') as string | undefined) || null;
 
-  const isDark =
-    theme === 'dark' ||
-    (theme === 'system' &&
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-color-scheme: dark)').matches);
-
   const handleStationNameChange = async (nextName: string) => {
     await setSetting('stationName', nextName);
     await remoteUpdateUserSettings({ stationName: nextName });
   };
 
+  const handleToggleWorkspaceMode = (nextMode: WorkspaceMode) => {
+    if (!canUseSpecialistMode) {
+      setWorkspaceMode('user');
+      return;
+    }
+    setWorkspaceMode(nextMode);
+    writeStoredWorkspaceMode(currentUser.id, nextMode);
+    if (nextMode === 'specialist') {
+      if (!isEstadisticasView(activeView)) {
+        setActiveView('stats_generales');
+      }
+      void loadSpecialistStations();
+    }
+  };
+
   const handleNavigate = (view: ViewId) => {
-    if (
-      view === 'dashboard' ||
-      view === 'matriz' ||
-      view === 'agenda' ||
-      view === 'catalogo' ||
-      view === 'reportes' ||
-      view === 'respaldos' ||
-      view === 'guia'
-    ) {
+    if (isEstadisticasView(view)) {
+      setActiveView(view);
+      return;
+    }
+    if (workspaceMode === 'specialist') {
+      // Specialist mode only allows Estadísticas musicales
+      setActiveView('stats_generales');
+      return;
+    }
+    if (isProduccionesView(view)) {
       setActiveView(view);
     }
   };
@@ -318,16 +717,16 @@ function ProductionWorkspace({
   // Wait ONLY for local IndexedDB hydration — NEVER block startup on Convex network
   if (!ready || !cacheHydrated) {
     return (
-      <div className="min-h-screen bg-[#F4F7FC] dark:bg-slate-950 flex items-center justify-center p-6">
+      <div className="min-h-screen bg-[#F4F7FC] flex items-center justify-center p-6">
         <div className="text-center space-y-3">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#1E4178] text-white shadow-md">
             <RadioBayamoBrandMark className="h-7 w-8" accentRed />
           </div>
           <div>
-            <p className="font-display text-sm font-bold text-[#153057] dark:text-slate-100">
+            <p className="font-display text-sm font-bold text-[#153057]">
               SRG Música
             </p>
-            <p className="text-xs text-[#5B708F] dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-[#5B708F] mt-0.5">
               Abriendo datos locales...
             </p>
           </div>
@@ -336,7 +735,7 @@ function ProductionWorkspace({
     );
   }
 
-  if (showFolderGate && initialDirStatus) {
+  if (workspaceMode === 'user' && showFolderGate && initialDirStatus) {
     return (
       <FolderSetupGate
         stationName={stationName}
@@ -362,23 +761,37 @@ function ProductionWorkspace({
   const showRevokedBanner =
     (deviceRevoked || syncState.phase === 'revoked') && !revokedNoticeDismissed;
 
+  const effectiveStatsView: EstadisticasViewId = isEstadisticasView(activeView)
+    ? activeView
+    : 'stats_generales';
+  const showStatisticsView = workspaceMode === 'specialist' || isEstadisticasView(activeView);
+  const effectiveActiveView: ViewId =
+    workspaceMode === 'specialist' ? effectiveStatsView : activeView;
+  const activeProductionView: ProduccionesViewId = isProduccionesView(activeView)
+    ? activeView
+    : 'dashboard';
+
   return (
     <>
       <AppShell
         stationName={stationName}
         currentUser={currentUser}
         onLogout={() => void onLogout()}
-        activeView={activeView}
+        activeView={effectiveActiveView}
         onNavigate={handleNavigate}
-        onToggleTheme={toggleTheme}
-        isDark={isDark}
         headerSubtitle={todayFormatted}
+        workspaceMode={workspaceMode}
+        canUseSpecialistMode={canUseSpecialistMode}
+        onToggleWorkspaceMode={handleToggleWorkspaceMode}
+        specialistStations={specialistStations}
+        selectedStationId={selectedStationId}
+        onSelectStation={setSelectedStationId}
       >
         {showRevokedBanner && (
-          <div className="mb-4 rounded-xl border border-[#E5BEBE] bg-[#FBECEC] dark:border-red-900/60 dark:bg-red-950/40 px-4 py-3 flex items-start justify-between gap-3">
+          <div className="mb-4 rounded-xl border border-[#E5BEBE] bg-[#FBECEC] px-4 py-3 flex items-start justify-between gap-3">
             <div className="flex items-start gap-2.5">
-              <AlertTriangle className="h-5 w-5 text-[#A33737] dark:text-red-400 shrink-0 mt-0.5" />
-              <div className="text-xs sm:text-sm text-[#822828] dark:text-red-200">
+              <AlertTriangle className="h-5 w-5 text-[#A33737] shrink-0 mt-0.5" />
+              <div className="text-xs sm:text-sm text-[#822828]">
                 <p className="font-bold">Este dispositivo fue desvinculado</p>
                 <p className="mt-0.5 opacity-90">
                   La sincronización en la nube está pausada para este equipo, pero puedes seguir
@@ -393,70 +806,116 @@ function ProductionWorkspace({
                 onAcknowledgeRevoked();
               }}
               aria-label="Ocultar aviso"
-              className="rounded-lg p-1 text-[#A33737] hover:bg-red-200/40 dark:text-red-300 cursor-pointer"
+              className="rounded-lg p-1 text-[#A33737] hover:bg-red-200/40 cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
         )}
 
-        <ProduccionesModule
-          activeView={activeView}
-          stationName={stationName}
-          onStationNameChange={handleStationNameChange}
-          theme={theme}
-          onThemeChange={setTheme}
-          lastBackupAt={lastBackupAt}
-          lastModifiedAt={lastModifiedAt}
-          autoBackupEnabled={autoBackupEnabled}
-          lastAutoBackupAt={lastAutoBackupAt}
-          autoBackupStatus={autoBackupStatus}
-          autoBackupError={autoBackupError}
-          programs={programs}
-          deliveries={deliveries}
-          onNavigate={handleNavigate}
-          onReplayWelcomeTour={() => setShowOnboardingGuide(true)}
-          onOpenMondayReport={() => setMondayReportState({ open: true, isAuto: false })}
-        />
+        {showStatisticsView ? (
+          <EstadisticasView
+            activeView={effectiveStatsView}
+            workspaceMode={workspaceMode}
+            userStationName={stationName}
+            specialistStations={specialistStations}
+            selectedStationId={selectedStationId}
+            onSelectStation={setSelectedStationId}
+            specialistLoading={specialistLoading}
+            specialistError={specialistError}
+            specialistFolderName={specialistFolderStatus?.folderName ?? null}
+            onChangeSpecialistFolder={
+              workspaceMode === 'specialist'
+                ? () => void handleOpenSpecialistFolderModal()
+                : undefined
+            }
+          />
+        ) : (
+          <ProduccionesModule
+            activeView={activeProductionView}
+            stationName={stationName}
+            onStationNameChange={handleStationNameChange}
+            lastBackupAt={lastBackupAt}
+            lastModifiedAt={lastModifiedAt}
+            autoBackupEnabled={autoBackupEnabled}
+            lastAutoBackupAt={lastAutoBackupAt}
+            autoBackupStatus={autoBackupStatus}
+            autoBackupError={autoBackupError}
+            programs={programs}
+            deliveries={deliveries}
+            onNavigate={handleNavigate}
+            onReplayWelcomeTour={() => setShowOnboardingGuide(true)}
+            onOpenMondayReport={() => setMondayReportState({ open: true, isAuto: false })}
+          />
+        )}
       </AppShell>
 
-      <OnboardingGuideModal
-        open={showOnboardingGuide && !mondayReportState.open}
-        stationName={stationName}
-        onComplete={handleCompleteOnboarding}
-      />
+      {workspaceMode === 'user' && (
+        <>
+          <OnboardingGuideModal
+            open={showOnboardingGuide && !mondayReportState.open}
+            stationName={stationName}
+            onComplete={handleCompleteOnboarding}
+          />
 
-      <MondayPendingReportModal
-        open={mondayReportState.open}
-        isAutoScheduled={mondayReportState.isAuto}
-        stationName={stationName}
-        programs={programs}
-        deliveries={deliveries}
-        onAccept={handleAcceptMondayReport}
-      />
+          <MondayPendingReportModal
+            open={mondayReportState.open}
+            isAutoScheduled={mondayReportState.isAuto}
+            stationName={stationName}
+            programs={programs}
+            deliveries={deliveries}
+            onAccept={handleAcceptMondayReport}
+          />
 
-      <FirstHoverGuideOverlay
-        active={ready && !showFolderGate && !showOnboardingGuide && !mondayReportState.open}
-      />
+          <FirstHoverGuideOverlay
+            active={
+              ready &&
+              !showFolderGate &&
+              !showOnboardingGuide &&
+              !mondayReportState.open &&
+              !showStatisticsView
+            }
+          />
+        </>
+      )}
+      {workspaceMode === 'specialist' && specialistFolderStatus && (
+        <ScopedFolderGateModal
+          open={showSpecialistFolderModal}
+          scope="specialist"
+          title="Carpeta de Especialista"
+          description="Elige una carpeta exclusiva para el modo Especialista. No puede ser la misma carpeta que utilizas como Usuario para el control de tu emisora."
+          initialStatus={specialistFolderStatus}
+          onComplete={handleSpecialistFolderComplete}
+          onClose={() => setShowSpecialistFolderModal(false)}
+        />
+      )}
     </>
   );
 }
 
 function AuthGate() {
-  const { user, deviceRevoked, acknowledgeDeviceRevoked, loading, logout } = useAuth();
+  const {
+    user,
+    sessionToken,
+    isOfflineSession,
+    deviceRevoked,
+    acknowledgeDeviceRevoked,
+    loading,
+    logout,
+  } = useAuth();
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F4F7FC] dark:bg-slate-950 flex items-center justify-center p-6">
+      <div className="min-h-screen bg-[#F4F7FC] flex items-center justify-center p-6">
         <div className="text-center space-y-3">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#1E4178] text-white shadow-md">
             <RadioBayamoBrandMark className="h-7 w-8" accentRed />
           </div>
           <div>
-            <p className="font-display text-sm font-bold text-[#153057] dark:text-slate-100">
+            <p className="font-display text-sm font-bold text-[#153057]">
               SRG Música
             </p>
-            <p className="text-xs text-[#5B708F] dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-[#5B708F] mt-0.5">
               Abriendo SRG Música...
             </p>
           </div>
@@ -471,12 +930,20 @@ function AuthGate() {
 
   // Strict architectural separation: Admin NEVER mounts production workspace or syncEngine
   if (user.role === 'admin') {
-    return <AdminWorkspace currentUser={user} onLogout={() => logout(false)} />;
+    return (
+      <AdminWorkspace
+        currentUser={user}
+        sessionToken={sessionToken}
+        isOfflineSession={isOfflineSession}
+        onLogout={() => logout(false)}
+      />
+    );
   }
 
   return (
     <ProductionWorkspace
       currentUser={user}
+      sessionToken={sessionToken}
       deviceRevoked={deviceRevoked}
       onAcknowledgeRevoked={acknowledgeDeviceRevoked}
       onLogout={() => logout(false)}

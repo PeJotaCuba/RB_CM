@@ -9,12 +9,9 @@ import {
   FolderKey,
   FolderOpen,
   HardDriveDownload,
-  Monitor,
-  Moon,
   RefreshCw,
   Save,
   ShieldCheck,
-  Sun,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -53,7 +50,7 @@ import {
   smartExportFile,
   type DirectoryStatus,
 } from '../../../core/services/fileExportService';
-import type { BackupPreview, DeliveryRecord, Program, ThemePreference } from '../../../core/types';
+import type { BackupPreview, DeliveryRecord, Program } from '../../../core/types';
 import { cn } from '../../../core/utils/cn';
 import { buildMonthlyCsv } from '../services/csvExportService';
 import { seedSampleDeliveriesForMonth } from '../services/deliveryService';
@@ -62,8 +59,6 @@ import { getTodayKey, MONTH_NAMES_ES } from '../utils/scheduleUtils';
 interface SettingsBackupViewProps {
   stationName: string;
   onStationNameChange: (name: string) => Promise<void>;
-  theme: ThemePreference;
-  onThemeChange: (theme: ThemePreference) => void;
   lastBackupAt: string | null;
   lastModifiedAt: string | null;
   autoBackupEnabled: boolean;
@@ -77,8 +72,6 @@ interface SettingsBackupViewProps {
 export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
   stationName,
   onStationNameChange,
-  theme,
-  onThemeChange,
   lastBackupAt,
   lastModifiedAt,
   autoBackupEnabled,
@@ -422,40 +415,7 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
             </div>
           </form>
 
-          <div>
-            <span className="block text-xs font-semibold text-[#1B3861] dark:text-slate-300 mb-2">
-              Tema de interfaz
-            </span>
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  { id: 'light', label: 'Claro', icon: <Sun className="h-4 w-4" /> },
-                  { id: 'dark', label: 'Oscuro', icon: <Moon className="h-4 w-4" /> },
-                  { id: 'system', label: 'Sistema', icon: <Monitor className="h-4 w-4" /> },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => onThemeChange(opt.id)}
-                  data-guide-key="settings-theme-choice"
-                  data-guide-title="Elegir tema visual"
-                  data-guide-tip="Selecciona modo claro, oscuro o automático según la configuración de tu equipo."
-                  className={cn(
-                    'flex items-center justify-center gap-2 rounded-xl border py-2.5 text-xs font-semibold transition-colors',
-                    theme === opt.id
-                      ? 'border-[#25589D] bg-[#E6EEF9] text-[#1E4178] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-200'
-                      : 'border-[#DCE4F0] dark:border-slate-800 hover:bg-[#F8FAFD] dark:hover:bg-slate-800'
-                  )}
-                >
-                  {opt.icon}
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="border-t border-[#EDF2FA] dark:border-slate-800 pt-4 space-y-2.5">
+          <div className="border-t border-[#EDF2FA] pt-4 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-semibold text-[#1B3861] dark:text-slate-300">
                 Instalación y uso sin internet (PWA)

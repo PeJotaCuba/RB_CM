@@ -1,9 +1,9 @@
-import type { StationModuleDefinition, SubViewDefinition } from './types';
+import type { ModuleId, StationModuleDefinition, SubViewDefinition } from './types';
 
 export const MODULES_REGISTRY: StationModuleDefinition[] = [
   {
     id: 'producciones',
-    name: 'Producciones Musicales',
+    name: 'Control de producciones musicales',
     shortName: 'Producciones',
     description: 'Control diario y mensual de entregas musicales operativo sin conexión.',
     status: 'active',
@@ -67,6 +67,40 @@ export const MODULES_REGISTRY: StationModuleDefinition[] = [
       },
     ],
   },
+  {
+    id: 'estadisticas',
+    name: 'Estadísticas musicales',
+    shortName: 'Estadísticas',
+    description: 'Estructura preparada para estadísticas musicales generales, incidentales e instrumentales.',
+    status: 'active',
+    iconName: 'Disc3',
+    views: [
+      {
+        id: 'stats_generales',
+        label: 'Generales',
+        shortLabel: 'Generales',
+        description: 'Vista general de estadísticas musicales preparada para la siguiente fase.',
+        iconName: 'BarChart3',
+        mobileQuickNav: false,
+      },
+      {
+        id: 'stats_incidental',
+        label: 'Incidental',
+        shortLabel: 'Incidental',
+        description: 'Apartado de música incidental preparado para la siguiente fase.',
+        iconName: 'Sparkles',
+        mobileQuickNav: false,
+      },
+      {
+        id: 'stats_instrumental',
+        label: 'Instrumental',
+        shortLabel: 'Instrumental',
+        description: 'Apartado de música instrumental preparado para la siguiente fase.',
+        iconName: 'Music2',
+        mobileQuickNav: false,
+      },
+    ],
+  },
 ];
 
 export const ADMIN_VIEWS: SubViewDefinition[] = [
@@ -104,13 +138,9 @@ export const ADMIN_VIEWS: SubViewDefinition[] = [
   },
 ];
 
-export const FUTURE_MODULE_SLOTS = [
-  {
-    id: 'pauta_musical',
-    name: 'Pauta y Rotación Musical',
-    description: 'Arquitectura modular preparada para anexar nuevas áreas de SRG Música',
-  },
-];
+export function getModuleById(id: ModuleId): StationModuleDefinition {
+  return MODULES_REGISTRY.find((m) => m.id === id) ?? MODULES_REGISTRY[0];
+}
 
 export function getActiveModule(): StationModuleDefinition {
   return MODULES_REGISTRY[0];

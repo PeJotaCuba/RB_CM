@@ -75,7 +75,10 @@ async function createSessionBundle(
     getEffectiveRolePermissions(ctx, user.role),
   ]);
 
-  await appendAuditLog(ctx, user._id, 'login', `Inicio de sesión (${user.username})`);
+  const deviceNote = deviceDoc
+    ? ` desde ${deviceDoc.deviceType === 'mobile' ? 'móvil' : 'PC'} (${deviceDoc.label})`
+    : '';
+  await appendAuditLog(ctx, user._id, 'login', `Inicio de sesión (${user.username})${deviceNote}`);
 
   return {
     status: 'ok' as const,
@@ -279,24 +282,17 @@ export const login = mutation({
     );
 
     if (!deviceCheck.ok) {
-      const unlinkToken = generateSessionToken();
-      const tokenHash = await sha256Hex(unlinkToken);
-      await ctx.db.insert('sessions', {
-        userId: user._id,
-        tokenHash,
-        deviceId: sanitizeDeviceId(args.deviceId) || undefined,
-        purpose: 'device_unlink',
-        createdAt: now,
-        expiresAt: getUnlinkChallengeExpiresAt(),
-      });
-
-      return {
-        status: 'device_limit' as const,
-        unlinkToken,
-        deviceType: deviceCheck.deviceType,
-        limit: deviceCheck.limit,
-        activeDevices: deviceCheck.activeDevices,
-      };
+      const typeLabel =
+        deviceCheck.deviceType === 'mobile' ? 'móviles' : 'de escritorio (PC)';
+      await appendAuditLog(
+        ctx,
+        user._id,
+        'device_limit_blocked',
+        `Intento bloqueado en un nuevo equipo ${deviceCheck.deviceType === 'mobile' ? 'móvil' : 'PC'} (${sanitizeDeviceLabel(args.deviceLabel, deviceCheck.deviceType)}): límite de ${deviceCheck.limit} ${typeLabel} alcanzado.`
+      );
+      throw new ConvexError(
+        `Has alcanzado el límite de ${deviceCheck.limit} dispositivos ${typeLabel} registrados para esta cuenta. Solo el administrador puede desactivar o eliminar un equipo anterior para autorizar uno nuevo.`
+      );
     }
 
     await ctx.db.patch(user._id, {
@@ -319,6 +315,11 @@ export const unlinkDeviceAndCompleteLogin = mutation({
   },
   handler: async (ctx, args) => {
     const { user, session } = await requireSession(ctx, args.unlinkToken, 'device_unlink');
+    if (user.role !== 'admin') {
+      throw new ConvexError(
+        'Solo el administrador puede desvincular o eliminar dispositivos registrados.'
+      );
+    }
     const targetDevice = await ctx.db.get(args.deviceRecordIdToUnlink);
 
     if (!targetDevice || targetDevice.userId !== user._id) {
@@ -383,7 +384,8 @@ export const logout = mutation({
       .first();
 
     if (session) {
-      if (args.unlinkCurrentDevice && session.deviceId) {
+      let deviceLabel = '';
+      if (session.deviceId) {
         const device = await ctx.db
           .query('devices')
           .withIndex('by_user_device', (q) =>
@@ -391,14 +393,37 @@ export const logout = mutation({
           )
           .first();
         if (device) {
-          const user = await ctx.db.get(session.userId);
-          await ctx.db.patch(device._id, {
-            status: 'revoked',
-            revokedAt: new Date().toISOString(),
-            revokedByUserId: session.userId,
-            revokedByUsername: user?.username,
-          });
+          deviceLabel = `${device.deviceType === 'mobile' ? 'móvil' : 'PC'} (${device.label})`;
+          if (args.unlinkCurrentDevice) {
+            const user = await ctx.db.get(session.userId);
+            await ctx.db.patch(device._id, {
+              status: 'revoked',
+              revokedAt: new Date().toISOString(),
+              revokedByUserId: session.userId,
+              revokedByUsername: user?.username,
+            });
+            if (user) {
+              await appendAdminAuditLog(
+                ctx,
+                user,
+                'device_unlink_self',
+                'device',
+                `${user.username} · ${device.label}`,
+                `El usuario desvinculó su dispositivo al cerrar sesión (${device.deviceType}).`,
+                device.deviceId
+              );
+            }
+          }
         }
+      }
+      const user = await ctx.db.get(session.userId);
+      if (user) {
+        await appendAuditLog(
+          ctx,
+          user._id,
+          'logout',
+          `Cierre de sesión (${user.username})${deviceLabel ? ` desde ${deviceLabel}` : ''}`
+        );
       }
       await ctx.db.delete(session._id);
     }
@@ -477,6 +502,11 @@ export const unlinkMyDevice = mutation({
   },
   handler: async (ctx, args) => {
     const { user } = await requireSession(ctx, args.sessionToken);
+    if (user.role !== 'admin') {
+      throw new ConvexError(
+        'Solo el administrador puede desactivar o eliminar dispositivos registrados.'
+      );
+    }
     const target = await ctx.db.get(args.targetDeviceRecordId);
     if (!target || target.userId !== user._id) {
       throw new ConvexError('Dispositivo no encontrado.');
@@ -586,6 +616,7 @@ export const seedInitialUsers = internalMutation({
         displayName: 'Administrador',
         stationName: 'SRG Música',
         role: 'admin',
+        isSpecialist: false,
         passwordHash: adminPwd.hash,
         passwordSalt: adminPwd.salt,
         passwordIterations: adminPwd.iterations,
@@ -605,7 +636,7 @@ export const seedInitialUsers = internalMutation({
       created.push('admin');
     }
 
-    // 2. Initial production user rbcesar (preloaded with 29 programs with shared clientIds)
+    // 2. Initial production user rbcesar (Radio Bayamo + Specialist account flag)
     let rbcesar = await ctx.db
       .query('users')
       .withIndex('by_username', (q) => q.eq('username', 'rbcesar'))
@@ -616,9 +647,10 @@ export const seedInitialUsers = internalMutation({
       const userPwd = await hashPassword('1122');
       const userId = await ctx.db.insert('users', {
         username: 'rbcesar',
-        displayName: 'César',
-        stationName: 'SRG Música',
+        displayName: 'RB César',
+        stationName: 'CMKX Radio Bayamo',
         role: 'user',
+        isSpecialist: true,
         passwordHash: userPwd.hash,
         passwordSalt: userPwd.salt,
         passwordIterations: userPwd.iterations,
@@ -629,7 +661,7 @@ export const seedInitialUsers = internalMutation({
       });
       await ctx.db.insert('userSettings', {
         userId,
-        stationName: 'SRG Música',
+        stationName: 'CMKX Radio Bayamo',
         theme: 'light',
         onboardingCompleted: false,
         updatedAt: now,
@@ -672,6 +704,70 @@ export const seedInitialUsers = internalMutation({
       seededProgramsForRbcesar: seededPrograms,
       ok: true,
     };
+  },
+});
+
+export const migrateSpecialistAccount = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const now = new Date().toISOString();
+    let updatedRbcesar = false;
+    let ensuredAdminNonSpecialist = false;
+
+    const rbcesar = await ctx.db
+      .query('users')
+      .withIndex('by_username', (q) => q.eq('username', 'rbcesar'))
+      .first();
+
+    if (rbcesar) {
+      const nextStation =
+        !rbcesar.stationName ||
+        rbcesar.stationName === 'SRG Música' ||
+        rbcesar.stationName === 'Radio Bayamo'
+          ? 'CMKX Radio Bayamo'
+          : rbcesar.stationName;
+      await ctx.db.patch(rbcesar._id, {
+        displayName: rbcesar.displayName === 'César' ? 'RB César' : rbcesar.displayName,
+        stationName: nextStation,
+        isSpecialist: true,
+        updatedAt: now,
+      });
+      const settings = await ctx.db
+        .query('userSettings')
+        .withIndex('by_userId', (q) => q.eq('userId', rbcesar._id))
+        .first();
+      if (
+        settings &&
+        (!settings.stationName ||
+          settings.stationName === 'SRG Música' ||
+          settings.stationName === 'Radio Bayamo')
+      ) {
+        await ctx.db.patch(settings._id, {
+          stationName: nextStation,
+          theme: 'light',
+          updatedAt: now,
+        });
+      }
+      updatedRbcesar = true;
+    }
+
+    const admins = (await ctx.db.query('users').collect()).filter((u) => u.role === 'admin');
+    for (const adm of admins) {
+      if (adm.isSpecialist) {
+        await ctx.db.patch(adm._id, { isSpecialist: false, updatedAt: now });
+        ensuredAdminNonSpecialist = true;
+      }
+    }
+
+    // Force light theme preference in stored userSettings without touching data
+    const allSettings = await ctx.db.query('userSettings').collect();
+    for (const s of allSettings) {
+      if (s.theme !== 'light') {
+        await ctx.db.patch(s._id, { theme: 'light', updatedAt: now });
+      }
+    }
+
+    return { ok: true, updatedRbcesar, ensuredAdminNonSpecialist };
   },
 });
 
