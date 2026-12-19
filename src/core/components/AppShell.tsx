@@ -154,19 +154,44 @@ export const AppShell: React.FC<AppShellProps> = ({
     }
   }, [expandedModules]);
 
-  // Ensure the module containing the active view is expanded (and Estadísticas is open in Specialist mode)
+  // Ensure the module containing the active view is expanded when navigating programmatically
+  // (never re-expand a module the user just collapsed).
   useEffect(() => {
     const ownerMod = MODULES_REGISTRY.find((m) => m.views.some((v) => v.id === activeView));
-    if (ownerMod && !expandedModules[ownerMod.id]) {
-      setExpandedModules((prev) => ({ ...prev, [ownerMod.id]: true }));
+    if (isSpecialistMode) {
+      setExpandedModules((prev) => (prev.estadisticas ? prev : { ...prev, estadisticas: true }));
+      return;
     }
-    if (isSpecialistMode && !expandedModules.estadisticas) {
-      setExpandedModules((prev) => ({ ...prev, estadisticas: true }));
+    if (ownerMod) {
+      setExpandedModules((prev) =>
+        prev[ownerMod.id] ? prev : { ...prev, [ownerMod.id]: true }
+      );
     }
-  }, [activeView, isSpecialistMode, expandedModules]);
+  }, [activeView, isSpecialistMode]);
 
   const toggleModule = (modId: ModuleId) => {
-    setExpandedModules((prev) => ({ ...prev, [modId]: !prev[modId] }));
+    if (isSpecialistMode) return;
+    const currentlyExpanded = expandedModules[modId];
+    const ownerMod = MODULES_REGISTRY.find((m) => m.views.some((v) => v.id === activeView));
+
+    if (currentlyExpanded) {
+      const otherModId: ModuleId = modId === 'producciones' ? 'estadisticas' : 'producciones';
+      const isCollapsingActiveModule = ownerMod?.id === modId;
+
+      if (isCollapsingActiveModule) {
+        setExpandedModules((prev) => ({
+          ...prev,
+          [modId]: false,
+          [otherModId]: true,
+        }));
+        onNavigate(otherModId === 'estadisticas' ? 'stats_generales' : 'dashboard');
+      } else {
+        setExpandedModules((prev) => ({ ...prev, [modId]: false }));
+      }
+      return;
+    }
+
+    setExpandedModules((prev) => ({ ...prev, [modId]: true }));
   };
 
   const allVisibleViews = visibleModules.flatMap((m) => m.views);
