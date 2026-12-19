@@ -2,16 +2,19 @@ import {
   AlignmentType,
   BorderStyle,
   Document,
+  LineRuleType,
   Packer,
   Paragraph,
   ShadingType,
   Table,
   TableCell,
+  TableLayoutType,
   TableRow,
   TextRun,
   VerticalAlign,
   WidthType,
 } from 'docx';
+import { resolveOfficialStation } from '../../../../convex/lib/stations';
 import type {
   ConsolidatedTableMeta,
   TopAuthorRow,
@@ -20,6 +23,7 @@ import type {
   TopWorkRow,
   ZoneRow,
 } from '../types';
+
 const PROVINCIAL_SCOPE_LABEL = 'Sistema de la Radio en Granma';
 const DEFAULT_SPECIALIST_ROLE = 'Especialista en Música';
 const DEFAULT_PROGRAMMING_CHIEF_ROLE = 'Jefe de Programación';
@@ -38,7 +42,7 @@ export interface GeneralStatsDocxInput {
   isProvincial: boolean;
   entityName: string; // Station name or 'Sistema de la Radio en Granma'
   province?: string; // Default 'GRANMA'
-  periodLabel: string; // e.g., 'Junio 2026', 'T2 (Abr – Jun) · 2026'
+  periodLabel: string; // e.g., 'Julio 2026', 'T3 (Jul – Sep) · 2026'
   coverageText: string; // e.g., 'Informes incluidos: 3 de 3 (cobertura completa)'
   missingText?: string; // Optional missing months/stations detail
   zones: ZoneRow[];
@@ -51,6 +55,30 @@ export interface GeneralStatsDocxInput {
   generatedAt?: string;
 }
 
+// Page geometry: A4 vertical (210 × 297 mm) with 1.27 cm (0.5 in = 720 twips) margins
+const A4_WIDTH_TWIPS = 11906;
+const A4_HEIGHT_TWIPS = 16838;
+const PAGE_MARGIN_TWIPS = 720; // 1.27 cm = 0.5 in
+const CONTENT_WIDTH_TWIPS = A4_WIDTH_TWIPS - PAGE_MARGIN_TWIPS * 2; // 10466 twips
+
+// Typography: Arial everywhere — 16 pt titles (32 half-pt), 12 pt body (24 half-pt)
+const FONT_FAMILY = 'Arial';
+const TITLE_SIZE_HALF_PT = 32; // 16 pt
+const BODY_SIZE_HALF_PT = 24; // 12 pt
+
+// Table spacing & line-height constants
+const CELL_PAD_VERTICAL = 70; // 3.5 pt
+const CELL_PAD_HORIZONTAL = 90; // 4.5 pt
+const TABLE_LINE_SPACING = 220; // ~0.92 line spacing (220 / 240)
+
+// Column widths in twips (exact layout per specification)
+const META_COL_WIDTHS = [6489, 3977]; // 62% / 38% (sum = 10466)
+const ZONES_COL_WIDTHS = [628, 2930, 1361, 942, 1361, 942, 1360, 942]; // 6/28/13/9/13/9/13/9 % (sum = 10466)
+const WORKS_COL_WIDTHS = [628, 2303, 2512, 1047, 1989, 1077, 912]; // Reference CMNL grid twips (sum = 10468)
+const RANKING_COL_WIDTHS = [837, 4605, 1675, 1884, 1465]; // 8/44/16/18/14 % (sum = 10466)
+const SIGNATURE_COL_WIDTHS = [5233, 5233]; // 50% / 50% (sum = 10466)
+
+// Palette
 const COLOR_NAVY = '153057';
 const COLOR_BLUE = '25589D';
 const COLOR_TEXT = '1F2E45';
@@ -59,27 +87,27 @@ const COLOR_BORDER = '9EB4D2';
 const COLOR_HEADER_BG = 'EAF0F8';
 const COLOR_TOTAL_BG = 'E4ECF7';
 const COLOR_SUBTOTAL_BG = 'F3F6FB';
-const COLOR_META_LABEL_BG = 'F4F7FC';
+const COLOR_META_BG = 'F4F7FC';
+const COLOR_WHITE = 'FFFFFF';
 
 const esIntFormatter = new Intl.NumberFormat('es-ES', {
   useGrouping: 'always',
   maximumFractionDigits: 0,
 });
 
-function formatNum(value: number | null | undefined, grouped: boolean, forceInt = false): string {
+function formatInt(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—';
-  const n = forceInt ? Math.round(value) : value;
-  return grouped ? esIntFormatter.format(n) : String(n);
+  return esIntFormatter.format(Math.round(value));
 }
 
-function formatPct(value: number | null | undefined): string {
+function formatPctNumberOnly(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—';
-  return `${Math.round(value)}%`;
+  return String(Math.round(value));
 }
 
 const thinBorder = {
   style: BorderStyle.SINGLE,
-  size: 4,
+  size: 4, // 0.5 pt
   color: COLOR_BORDER,
 };
 
@@ -95,7 +123,7 @@ const tableBorders = {
 const noBorder = {
   style: BorderStyle.NONE,
   size: 0,
-  color: 'FFFFFF',
+  color: COLOR_WHITE,
 };
 
 const borderlessTableBorders = {
@@ -107,108 +135,210 @@ const borderlessTableBorders = {
   insideVertical: noBorder,
 };
 
+function makeRun(
+  text: string,
+  opts?: {
+    bold?: boolean;
+    italics?: boolean;
+    color?: string;
+    sizeHalfPt?: number;
+  }
+): TextRun {
+  return new TextRun({
+    text,
+    bold: opts?.bold ?? false,
+    italics: opts?.italics ?? false,
+    color: opts?.color ?? COLOR_TEXT,
+    size: opts?.sizeHalfPt ?? BODY_SIZE_HALF_PT,
+    font: FONT_FAMILY,
+  });
+}
+
 function makeCell(
   content: string | Paragraph[],
-  opts?: {
-    widthPct?: number;
+  opts: {
+    widthTwips: number;
     align?: (typeof AlignmentType)[keyof typeof AlignmentType];
     bold?: boolean;
     color?: string;
     bgColor?: string;
-    sizeHalfPt?: number;
     columnSpan?: number;
     borders?: typeof tableBorders | typeof borderlessTableBorders;
     topPadding?: number;
     bottomPadding?: number;
+    lineSpacing?: number;
   }
 ): TableCell {
+  const line = opts.lineSpacing ?? TABLE_LINE_SPACING;
   const children = Array.isArray(content)
     ? content
     : [
         new Paragraph({
-          alignment: opts?.align ?? AlignmentType.LEFT,
-          spacing: { before: 0, after: 0, line: 220 },
+          alignment: opts.align ?? AlignmentType.LEFT,
+          spacing: {
+            before: 0,
+            after: 0,
+            line,
+            lineRule: LineRuleType.AUTO,
+          },
           children: [
-            new TextRun({
-              text: content,
-              bold: opts?.bold ?? false,
-              color: opts?.color ?? COLOR_TEXT,
-              size: opts?.sizeHalfPt ?? 18,
-              font: 'Calibri',
+            makeRun(content, {
+              bold: opts.bold,
+              color: opts.color,
+              sizeHalfPt: BODY_SIZE_HALF_PT,
             }),
           ],
         }),
       ];
 
   return new TableCell({
-    width: opts?.widthPct ? { size: opts.widthPct, type: WidthType.PERCENTAGE } : undefined,
-    columnSpan: opts?.columnSpan,
+    width: { size: opts.widthTwips, type: WidthType.DXA },
+    columnSpan: opts.columnSpan,
     verticalAlign: VerticalAlign.CENTER,
-    shading: opts?.bgColor
+    shading: opts.bgColor
       ? { type: ShadingType.CLEAR, color: 'auto', fill: opts.bgColor }
-      : undefined,
-    borders: opts?.borders,
+      : { type: ShadingType.CLEAR, color: 'auto', fill: COLOR_WHITE },
+    borders: opts.borders,
     margins: {
-      top: opts?.topPadding ?? 70,
-      bottom: opts?.bottomPadding ?? 70,
-      left: 90,
-      right: 90,
+      top: opts.topPadding ?? CELL_PAD_VERTICAL,
+      bottom: opts.bottomPadding ?? CELL_PAD_VERTICAL,
+      left: CELL_PAD_HORIZONTAL,
+      right: CELL_PAD_HORIZONTAL,
     },
     children,
   });
 }
 
-function makeSectionHeading(text: string, subtitle?: string): Paragraph[] {
-  const items: Paragraph[] = [
+function makeSectionHeading(title: string, subtitle: string): Paragraph[] {
+  return [
     new Paragraph({
-      spacing: { before: 220, after: subtitle ? 40 : 80 },
+      alignment: AlignmentType.LEFT,
+      spacing: { before: 220, after: 40 }, // 11 pt before, 2 pt after
       keepNext: true,
       children: [
-        new TextRun({
-          text,
+        makeRun(title, {
           bold: true,
           color: COLOR_NAVY,
-          size: 21,
-          font: 'Calibri',
+          sizeHalfPt: BODY_SIZE_HALF_PT,
+        }),
+      ],
+    }),
+    new Paragraph({
+      alignment: AlignmentType.LEFT,
+      spacing: { before: 0, after: 70 }, // 3.5 pt after
+      keepNext: true,
+      children: [
+        makeRun(subtitle, {
+          italics: true,
+          color: COLOR_MUTED,
+          sizeHalfPt: BODY_SIZE_HALF_PT,
         }),
       ],
     }),
   ];
-  if (subtitle) {
-    items.push(
-      new Paragraph({
-        spacing: { before: 0, after: 70 },
-        keepNext: true,
-        children: [
-          new TextRun({
-            text: subtitle,
-            italics: true,
-            color: COLOR_MUTED,
-            size: 16,
-            font: 'Calibri',
-          }),
-        ],
-      })
-    );
-  }
-  return items;
 }
 
-function buildFileSlug(input: string): string {
-  return input
+function normalizeText(value: string): string {
+  return value
+    .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-zA-Z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 60);
+    .trim();
+}
+
+function classifyZoneOrder(zona: string): number {
+  const norm = normalizeText(zona);
+  if (norm === 'cuba' || norm.startsWith('cuba ')) return 0;
+  if (norm.includes('extranjer')) return 1;
+  if (norm.includes('total')) return 2;
+  if (norm.includes('latinoam')) return 3;
+  if (norm.includes('norteam')) return 4;
+  if (norm.includes('europa')) return 5;
+  if (norm.includes('asia')) return 6;
+  if (norm.includes('africa')) return 7;
+  if (norm.includes('otras') || norm.includes('otros')) return 8;
+  return 99;
+}
+
+function sortZonesForDocx(zones: ZoneRow[]): ZoneRow[] {
+  return zones
+    .map((row, idx) => ({ row, idx, order: classifyZoneOrder(row.zona) }))
+    .sort((a, b) => (a.order !== b.order ? a.order - b.order : a.idx - b.idx))
+    .map((item) => item.row);
+}
+
+function resolveStationCallsign(entityName: string, isProvincial: boolean): string {
+  if (isProvincial) return 'SRG';
+  const official = resolveOfficialStation(entityName);
+  if (official) {
+    const firstToken = official.trim().split(/\s+/)[0];
+    if (/^[A-Z]{4}$/.test(firstToken)) return firstToken;
+  }
+  const match = entityName.trim().toUpperCase().match(/\b(CM[A-Z]{2})\b/);
+  if (match) return match[1];
+  const fallback = entityName
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return fallback || 'EMISORA';
+}
+
+function extractFilenamePeriodPart(
+  reportTypeLabel: ReportPeriodTypeLabel,
+  periodLabel: string
+): string {
+  const clean = periodLabel
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[·()–—-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const yearMatch = clean.match(/\b(20\d{2})\b/);
+  const year = yearMatch ? yearMatch[1] : String(new Date().getFullYear());
+
+  if (reportTypeLabel === 'Anual') {
+    return year;
+  }
+
+  if (reportTypeLabel === 'Trimestral') {
+    const qMatch = clean.match(/\bT([1-4])\b/);
+    return qMatch ? `T${qMatch[1]} ${year}` : year;
+  }
+
+  if (reportTypeLabel === 'Semestral') {
+    const sMatch = clean.match(/\bS([12])\b/);
+    return sMatch ? `S${sMatch[1]} ${year}` : year;
+  }
+
+  // Mensual: extract month name without repeating year
+  const monthNames = [
+    'ENERO',
+    'FEBRERO',
+    'MARZO',
+    'ABRIL',
+    'MAYO',
+    'JUNIO',
+    'JULIO',
+    'AGOSTO',
+    'SEPTIEMBRE',
+    'OCTUBRE',
+    'NOVIEMBRE',
+    'DICIEMBRE',
+  ];
+  const foundMonth = monthNames.find((m) => clean.includes(m));
+  return foundMonth ? `${foundMonth} ${year}` : `${clean.replace(year, '').trim()} ${year}`.trim();
 }
 
 export function buildGeneralStatsDocxFilename(input: GeneralStatsDocxInput): string {
-  const entitySlug = input.isProvincial
-    ? 'Sistema_Radio_Granma'
-    : buildFileSlug(input.entityName || 'Emisora');
-  const periodSlug = buildFileSlug(input.periodLabel || 'Periodo');
-  return `Estadisticas_Generales_${input.reportTypeLabel}_${entitySlug}_${periodSlug}.docx`;
+  const typeUpper = input.reportTypeLabel.toUpperCase();
+  const callsign = resolveStationCallsign(input.entityName, input.isProvincial);
+  const periodPart = extractFilenamePeriodPart(input.reportTypeLabel, input.periodLabel);
+  return `INFORME ${typeUpper} ${callsign} ${periodPart}.docx`.replace(/\s+/g, ' ').trim();
 }
 
 export function buildGeneralStatsDocxDocument(input: GeneralStatsDocxInput): Document {
@@ -229,191 +359,206 @@ export function buildGeneralStatsDocxDocument(input: GeneralStatsDocxInput): Doc
     : 'Cant.';
   const rankingFrecHeader = isConsolidated ? 'Frec. acum.' : 'Frec.';
 
-  // 0. Intro / Header Block matching uploaded Word format
+  // 1. Two centered bold 16 pt Arial title lines
   const introTitle = new Paragraph({
     alignment: AlignmentType.CENTER,
-    spacing: { before: 0, after: 40 },
+    spacing: { before: 0, after: 40 }, // 2 pt after
     children: [
-      new TextRun({
-        text: 'INFORME DE ESTADÍSTICAS MUSICALES · GENERALES',
+      makeRun('INFORME DE ESTADÍSTICAS MUSICALES · GENERALES', {
         bold: true,
         color: COLOR_NAVY,
-        size: 26,
-        font: 'Calibri',
+        sizeHalfPt: TITLE_SIZE_HALF_PT,
       }),
     ],
   });
 
   const introSubtitle = new Paragraph({
     alignment: AlignmentType.CENTER,
-    spacing: { before: 0, after: 140 },
+    spacing: { before: 0, after: 140 }, // 7 pt after
     children: [
-      new TextRun({
-        text: `${input.reportTypeLabel.toUpperCase()} · ${entityDisplay}`,
+      makeRun(`${input.reportTypeLabel.toUpperCase()} · ${entityDisplay}`, {
         bold: true,
         color: COLOR_BLUE,
-        size: 20,
-        font: 'Calibri',
+        sizeHalfPt: TITLE_SIZE_HALF_PT,
       }),
     ],
   });
 
-  const metaRows: TableRow[] = [
-    new TableRow({
-      cantSplit: true,
-      children: [
-        makeCell(
-          [
-            new Paragraph({
-              spacing: { before: 0, after: 0 },
-              children: [
-                new TextRun({ text: 'Emisora: ', bold: true, color: COLOR_NAVY, size: 19, font: 'Calibri' }),
-                new TextRun({ text: entityDisplay, bold: true, color: COLOR_TEXT, size: 19, font: 'Calibri' }),
-              ],
-            }),
-          ],
-          { widthPct: 62, bgColor: COLOR_META_LABEL_BG }
-        ),
-        makeCell(
-          [
-            new Paragraph({
-              spacing: { before: 0, after: 0 },
-              children: [
-                new TextRun({ text: 'Provincia: ', bold: true, color: COLOR_NAVY, size: 19, font: 'Calibri' }),
-                new TextRun({ text: provinceDisplay, bold: true, color: COLOR_TEXT, size: 19, font: 'Calibri' }),
-              ],
-            }),
-          ],
-          { widthPct: 38, bgColor: COLOR_META_LABEL_BG }
-        ),
-      ],
-    }),
-    new TableRow({
-      cantSplit: true,
-      children: [
-        makeCell(
-          [
-            new Paragraph({
-              spacing: { before: 0, after: 0 },
-              children: [
-                new TextRun({ text: 'Tipo de informe: ', bold: true, color: COLOR_NAVY, size: 19, font: 'Calibri' }),
-                new TextRun({ text: input.reportTypeLabel, color: COLOR_TEXT, size: 19, font: 'Calibri' }),
-              ],
-            }),
-          ],
-          { widthPct: 62 }
-        ),
-        makeCell(
-          [
-            new Paragraph({
-              spacing: { before: 0, after: 0 },
-              children: [
-                new TextRun({ text: 'Período: ', bold: true, color: COLOR_NAVY, size: 19, font: 'Calibri' }),
-                new TextRun({ text: input.periodLabel, bold: true, color: COLOR_BLUE, size: 19, font: 'Calibri' }),
-              ],
-            }),
-          ],
-          { widthPct: 38 }
-        ),
-      ],
-    }),
-    new TableRow({
-      cantSplit: true,
-      children: [
-        makeCell(
-          [
-            new Paragraph({
-              spacing: { before: 0, after: input.missingText ? 30 : 0 },
-              children: [
-                new TextRun({ text: 'Cobertura: ', bold: true, color: COLOR_NAVY, size: 18, font: 'Calibri' }),
-                new TextRun({ text: input.coverageText, color: COLOR_TEXT, size: 18, font: 'Calibri' }),
-              ],
-            }),
-            ...(input.missingText
-              ? [
-                  new Paragraph({
-                    spacing: { before: 0, after: 0 },
-                    children: [
-                      new TextRun({
-                        text: input.missingText,
-                        italics: true,
-                        color: '822828',
-                        size: 16,
-                        font: 'Calibri',
-                      }),
-                    ],
-                  }),
-                ]
-              : []),
-          ],
-          { columnSpan: 2, widthPct: 100 }
-        ),
-      ],
-    }),
-  ];
-
+  // 2. Identification card (full width, 62% / 38%, left-aligned)
   const metaTable = new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    alignment: AlignmentType.LEFT,
+    layout: TableLayoutType.FIXED,
+    width: { size: CONTENT_WIDTH_TWIPS, type: WidthType.DXA },
+    columnWidths: META_COL_WIDTHS,
     borders: tableBorders,
-    rows: metaRows,
+    rows: [
+      new TableRow({
+        cantSplit: true,
+        children: [
+          makeCell(
+            [
+              new Paragraph({
+                alignment: AlignmentType.LEFT,
+                spacing: { before: 0, after: 0, line: TABLE_LINE_SPACING, lineRule: LineRuleType.AUTO },
+                children: [
+                  makeRun('Emisora: ', { bold: true, color: COLOR_NAVY }),
+                  makeRun(entityDisplay, { bold: true, color: COLOR_TEXT }),
+                ],
+              }),
+            ],
+            { widthTwips: META_COL_WIDTHS[0], bgColor: COLOR_META_BG }
+          ),
+          makeCell(
+            [
+              new Paragraph({
+                alignment: AlignmentType.LEFT,
+                spacing: { before: 0, after: 0, line: TABLE_LINE_SPACING, lineRule: LineRuleType.AUTO },
+                children: [
+                  makeRun('Provincia: ', { bold: true, color: COLOR_NAVY }),
+                  makeRun(provinceDisplay, { bold: true, color: COLOR_TEXT }),
+                ],
+              }),
+            ],
+            { widthTwips: META_COL_WIDTHS[1], bgColor: COLOR_META_BG }
+          ),
+        ],
+      }),
+      new TableRow({
+        cantSplit: true,
+        children: [
+          makeCell(
+            [
+              new Paragraph({
+                alignment: AlignmentType.LEFT,
+                spacing: { before: 0, after: 0, line: TABLE_LINE_SPACING, lineRule: LineRuleType.AUTO },
+                children: [
+                  makeRun('Tipo de informe: ', { bold: true, color: COLOR_NAVY }),
+                  makeRun(input.reportTypeLabel, { color: COLOR_TEXT }),
+                ],
+              }),
+            ],
+            { widthTwips: META_COL_WIDTHS[0], bgColor: COLOR_WHITE }
+          ),
+          makeCell(
+            [
+              new Paragraph({
+                alignment: AlignmentType.LEFT,
+                spacing: { before: 0, after: 0, line: TABLE_LINE_SPACING, lineRule: LineRuleType.AUTO },
+                children: [
+                  makeRun('Período: ', { bold: true, color: COLOR_NAVY }),
+                  makeRun(input.periodLabel, { bold: true, color: COLOR_BLUE }),
+                ],
+              }),
+            ],
+            { widthTwips: META_COL_WIDTHS[1], bgColor: COLOR_WHITE }
+          ),
+        ],
+      }),
+      new TableRow({
+        cantSplit: true,
+        children: [
+          makeCell(
+            [
+              new Paragraph({
+                alignment: AlignmentType.LEFT,
+                spacing: {
+                  before: 0,
+                  after: input.missingText ? 40 : 0,
+                  line: TABLE_LINE_SPACING,
+                  lineRule: LineRuleType.AUTO,
+                },
+                children: [
+                  makeRun('Cobertura: ', { bold: true, color: COLOR_NAVY }),
+                  makeRun(input.coverageText, { color: COLOR_TEXT }),
+                ],
+              }),
+              ...(input.missingText
+                ? [
+                    new Paragraph({
+                      alignment: AlignmentType.LEFT,
+                      spacing: { before: 0, after: 0, line: TABLE_LINE_SPACING, lineRule: LineRuleType.AUTO },
+                      children: [
+                        makeRun(input.missingText, {
+                          italics: true,
+                          color: '822828',
+                        }),
+                      ],
+                    }),
+                  ]
+                : []),
+            ],
+            {
+              widthTwips: CONTENT_WIDTH_TWIPS,
+              columnSpan: 2,
+              bgColor: COLOR_WHITE,
+            }
+          ),
+        ],
+      }),
+    ],
   });
 
-  // 1. Zonas geográficas
+  // 3. Table 1: Zonas geográficas (6/28/13/9/13/9/13/9 %)
+  const orderedZones = sortZonesForDocx(input.zones);
   const zoneHeaderRow = new TableRow({
     tableHeader: true,
     cantSplit: true,
     children: [
-      makeCell('No', { widthPct: 6, align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG, sizeHalfPt: 17 }),
-      makeCell('Zonas', { widthPct: 28, align: AlignmentType.LEFT, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG, sizeHalfPt: 17 }),
-      makeCell(isZonesCumulative ? 'Obras (acum.)' : 'Cant. obras', { widthPct: 13, align: AlignmentType.RIGHT, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG, sizeHalfPt: 17 }),
-      makeCell('%', { widthPct: 9, align: AlignmentType.RIGHT, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG, sizeHalfPt: 17 }),
-      makeCell(isZonesCumulative ? 'Autores (acum.)' : 'Cant. autores', { widthPct: 13, align: AlignmentType.RIGHT, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG, sizeHalfPt: 17 }),
-      makeCell('%', { widthPct: 9, align: AlignmentType.RIGHT, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG, sizeHalfPt: 17 }),
-      makeCell(isZonesCumulative ? 'Intérp. (acum.)' : 'Cant. intérpretes', { widthPct: 13, align: AlignmentType.RIGHT, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG, sizeHalfPt: 17 }),
-      makeCell('%', { widthPct: 9, align: AlignmentType.RIGHT, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG, sizeHalfPt: 17 }),
+      makeCell('No', { widthTwips: ZONES_COL_WIDTHS[0], align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG }),
+      makeCell('Zonas', { widthTwips: ZONES_COL_WIDTHS[1], align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG }),
+      makeCell(isZonesCumulative ? 'Obras (acum.)' : 'Cant. obras', { widthTwips: ZONES_COL_WIDTHS[2], align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG }),
+      makeCell('%', { widthTwips: ZONES_COL_WIDTHS[3], align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG }),
+      makeCell(isZonesCumulative ? 'Autores (acum.)' : 'Cant. autores', { widthTwips: ZONES_COL_WIDTHS[4], align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG }),
+      makeCell('%', { widthTwips: ZONES_COL_WIDTHS[5], align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG }),
+      makeCell(isZonesCumulative ? 'Intérp. (acum.)' : 'Cant. intérpretes', { widthTwips: ZONES_COL_WIDTHS[6], align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG }),
+      makeCell('%', { widthTwips: ZONES_COL_WIDTHS[7], align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG }),
     ],
   });
 
-  const zoneDataRows = input.zones.map((row) => {
-    const low = row.zona.toLowerCase();
+  const zoneDataRows = orderedZones.map((row) => {
+    const low = normalizeText(row.zona);
     const isTotal = low.includes('total');
-    const isForeignSubtotal = !isTotal && low.includes('extranjer');
-    const bgColor = isTotal ? COLOR_TOTAL_BG : isForeignSubtotal ? COLOR_SUBTOTAL_BG : undefined;
-    const isBold = isTotal || isForeignSubtotal;
+    const isExtranjera = !isTotal && low.includes('extranjer');
+    const bgColor = isTotal ? COLOR_TOTAL_BG : isExtranjera ? COLOR_SUBTOTAL_BG : COLOR_WHITE;
+    const isBold = isTotal || isExtranjera;
+    const textColor = isBold ? COLOR_NAVY : COLOR_TEXT;
 
     return new TableRow({
       cantSplit: true,
       children: [
-        makeCell(row.no || '', { widthPct: 6, align: AlignmentType.CENTER, bold: isBold, bgColor, sizeHalfPt: 17 }),
-        makeCell(row.zona || '—', { widthPct: 28, bold: isBold, color: isBold ? COLOR_NAVY : COLOR_TEXT, bgColor, sizeHalfPt: 17 }),
-        makeCell(formatNum(row.cantidadObras, isConsolidated, true), { widthPct: 13, align: AlignmentType.RIGHT, bold: isBold, bgColor, sizeHalfPt: 17 }),
-        makeCell(formatPct(row.porcientoObras), { widthPct: 9, align: AlignmentType.RIGHT, bold: isBold, bgColor, sizeHalfPt: 17 }),
-        makeCell(formatNum(row.cantidadAutores, isConsolidated, true), { widthPct: 13, align: AlignmentType.RIGHT, bold: isBold, bgColor, sizeHalfPt: 17 }),
-        makeCell(formatPct(row.porcientoAutores), { widthPct: 9, align: AlignmentType.RIGHT, bold: isBold, bgColor, sizeHalfPt: 17 }),
-        makeCell(formatNum(row.cantidadInterpretes, isConsolidated, true), { widthPct: 13, align: AlignmentType.RIGHT, bold: isBold, bgColor, sizeHalfPt: 17 }),
-        makeCell(formatPct(row.porcientoInterpretes), { widthPct: 9, align: AlignmentType.RIGHT, bold: isBold, bgColor, sizeHalfPt: 17 }),
+        makeCell(isTotal ? '' : row.no || '', { widthTwips: ZONES_COL_WIDTHS[0], align: AlignmentType.CENTER, bold: isBold, color: textColor, bgColor }),
+        makeCell(row.zona || '—', { widthTwips: ZONES_COL_WIDTHS[1], align: AlignmentType.LEFT, bold: isBold, color: textColor, bgColor }),
+        makeCell(formatInt(row.cantidadObras), { widthTwips: ZONES_COL_WIDTHS[2], align: AlignmentType.CENTER, bold: isBold, color: textColor, bgColor }),
+        makeCell(formatPctNumberOnly(row.porcientoObras), { widthTwips: ZONES_COL_WIDTHS[3], align: AlignmentType.CENTER, bold: isBold, color: textColor, bgColor }),
+        makeCell(formatInt(row.cantidadAutores), { widthTwips: ZONES_COL_WIDTHS[4], align: AlignmentType.CENTER, bold: isBold, color: textColor, bgColor }),
+        makeCell(formatPctNumberOnly(row.porcientoAutores), { widthTwips: ZONES_COL_WIDTHS[5], align: AlignmentType.CENTER, bold: isBold, color: textColor, bgColor }),
+        makeCell(formatInt(row.cantidadInterpretes), { widthTwips: ZONES_COL_WIDTHS[6], align: AlignmentType.CENTER, bold: isBold, color: textColor, bgColor }),
+        makeCell(formatPctNumberOnly(row.porcientoInterpretes), { widthTwips: ZONES_COL_WIDTHS[7], align: AlignmentType.CENTER, bold: isBold, color: textColor, bgColor }),
       ],
     });
   });
 
   const zonesTable = new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    layout: TableLayoutType.FIXED,
+    width: { size: CONTENT_WIDTH_TWIPS, type: WidthType.DXA },
+    columnWidths: ZONES_COL_WIDTHS,
     borders: tableBorders,
     rows: [zoneHeaderRow, ...zoneDataRows],
   });
 
-  // 2. Obras musicales más difundidas
+  // 4. Table 2: Obras musicales más difundidas (exact reference grid widths in twips)
+  const worksTotalWidth = WORKS_COL_WIDTHS.reduce((sum, w) => sum + w, 0);
   const worksHeaderRow = new TableRow({
     tableHeader: true,
     cantSplit: true,
     children: [
-      makeCell('No', { widthPct: 6, align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG, sizeHalfPt: 17 }),
-      makeCell('Título', { widthPct: 22, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG, sizeHalfPt: 17 }),
-      makeCell('Intérprete', { widthPct: 24, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG, sizeHalfPt: 17 }),
-      makeCell('Nac', { widthPct: 10, align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG, sizeHalfPt: 17 }),
-      makeCell('Autor', { widthPct: 19, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG, sizeHalfPt: 17 }),
-      makeCell('Nac', { widthPct: 10, align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG, sizeHalfPt: 17 }),
-      makeCell(rankingFrecHeader, { widthPct: 9, align: AlignmentType.RIGHT, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG, sizeHalfPt: 17 }),
+      makeCell('No', { widthTwips: WORKS_COL_WIDTHS[0], align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG }),
+      makeCell('Título', { widthTwips: WORKS_COL_WIDTHS[1], align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG }),
+      makeCell('Intérprete', { widthTwips: WORKS_COL_WIDTHS[2], align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG }),
+      makeCell('Nac', { widthTwips: WORKS_COL_WIDTHS[3], align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG }),
+      makeCell('Autor', { widthTwips: WORKS_COL_WIDTHS[4], align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG }),
+      makeCell('Nac', { widthTwips: WORKS_COL_WIDTHS[5], align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG }),
+      makeCell(rankingFrecHeader, { widthTwips: WORKS_COL_WIDTHS[6], align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG }),
     ],
   });
 
@@ -425,20 +570,11 @@ export function buildGeneralStatsDocxDocument(input: GeneralStatsDocxInput): Doc
             ? row.versions!.map(
                 (v) =>
                   new Paragraph({
-                    spacing: { before: 10, after: 10, line: 210 },
+                    alignment: AlignmentType.LEFT,
+                    spacing: { before: 0, after: 0, line: TABLE_LINE_SPACING, lineRule: LineRuleType.AUTO },
                     children: [
-                      new TextRun({
-                        text: v.interprete || '—',
-                        size: 16,
-                        color: COLOR_TEXT,
-                        font: 'Calibri',
-                      }),
-                      new TextRun({
-                        text: ` (Frec: ${formatNum(v.frecuencia, isConsolidated)})`,
-                        size: 15,
-                        color: COLOR_MUTED,
-                        font: 'Calibri',
-                      }),
+                      makeRun(v.interprete || '—', { color: COLOR_TEXT }),
+                      makeRun(` (Frec: ${formatInt(v.frecuencia)})`, { color: COLOR_MUTED }),
                     ],
                   })
               )
@@ -449,15 +585,8 @@ export function buildGeneralStatsDocxDocument(input: GeneralStatsDocxInput): Doc
                 (v) =>
                   new Paragraph({
                     alignment: AlignmentType.CENTER,
-                    spacing: { before: 10, after: 10, line: 210 },
-                    children: [
-                      new TextRun({
-                        text: v.nacInterprete || '—',
-                        size: 16,
-                        color: COLOR_TEXT,
-                        font: 'Calibri',
-                      }),
-                    ],
+                    spacing: { before: 0, after: 0, line: TABLE_LINE_SPACING, lineRule: LineRuleType.AUTO },
+                    children: [makeRun(v.nacInterprete || '—', { color: COLOR_TEXT })],
                   })
               )
             : row.nacInterprete || '—';
@@ -465,42 +594,46 @@ export function buildGeneralStatsDocxDocument(input: GeneralStatsDocxInput): Doc
           return new TableRow({
             cantSplit: true,
             children: [
-              makeCell(row.no || '', { widthPct: 6, align: AlignmentType.CENTER, sizeHalfPt: 17 }),
-              makeCell(row.titulo || '—', { widthPct: 22, bold: true, color: COLOR_NAVY, sizeHalfPt: 17 }),
-              makeCell(interpreterCellContent, { widthPct: 24, sizeHalfPt: 17 }),
-              makeCell(nacInterpreterContent, { widthPct: 10, align: AlignmentType.CENTER, sizeHalfPt: 17 }),
-              makeCell(row.autor || '—', { widthPct: 19, sizeHalfPt: 17 }),
-              makeCell(row.nacAutor || '—', { widthPct: 10, align: AlignmentType.CENTER, sizeHalfPt: 17 }),
-              makeCell(formatNum(row.frecuencia, isConsolidated), {
-                widthPct: 9,
-                align: AlignmentType.RIGHT,
+              makeCell(row.no || '', { widthTwips: WORKS_COL_WIDTHS[0], align: AlignmentType.CENTER, bgColor: COLOR_WHITE }),
+              makeCell(row.titulo || '—', { widthTwips: WORKS_COL_WIDTHS[1], align: AlignmentType.LEFT, bold: true, color: COLOR_NAVY, bgColor: COLOR_WHITE }),
+              makeCell(interpreterCellContent, { widthTwips: WORKS_COL_WIDTHS[2], align: AlignmentType.LEFT, bgColor: COLOR_WHITE }),
+              makeCell(nacInterpreterContent, { widthTwips: WORKS_COL_WIDTHS[3], align: AlignmentType.CENTER, bgColor: COLOR_WHITE }),
+              makeCell(row.autor || '—', { widthTwips: WORKS_COL_WIDTHS[4], align: AlignmentType.LEFT, bgColor: COLOR_WHITE }),
+              makeCell(row.nacAutor || '—', { widthTwips: WORKS_COL_WIDTHS[5], align: AlignmentType.CENTER, bgColor: COLOR_WHITE }),
+              makeCell(formatInt(row.frecuencia), {
+                widthTwips: WORKS_COL_WIDTHS[6],
+                align: AlignmentType.CENTER,
                 bold: true,
                 color: COLOR_NAVY,
-                sizeHalfPt: 17,
+                bgColor: COLOR_WHITE,
               }),
             ],
           });
         })
       : [
           new TableRow({
+            cantSplit: true,
             children: [
               makeCell('Sin datos reportados para esta tabla.', {
+                widthTwips: worksTotalWidth,
                 columnSpan: 7,
                 align: AlignmentType.CENTER,
                 color: COLOR_MUTED,
-                sizeHalfPt: 17,
+                bgColor: COLOR_WHITE,
               }),
             ],
           }),
         ];
 
   const worksTable = new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    layout: TableLayoutType.FIXED,
+    width: { size: worksTotalWidth, type: WidthType.DXA },
+    columnWidths: WORKS_COL_WIDTHS,
     borders: tableBorders,
     rows: [worksHeaderRow, ...worksDataRows],
   });
 
-  // Helper for Tables 3, 4, 5 (identical 5-column layout)
+  // 5. Tables 3, 4, 5: Autores, Intérpretes, Géneros (8/44/16/18/14 %)
   const buildSimpleRankingTable = (
     nameHeader: string,
     rows: Array<{ no: string; name: string; nac: string; cantidad: number | null; frecuencia: number | null }>
@@ -509,11 +642,11 @@ export function buildGeneralStatsDocxDocument(input: GeneralStatsDocxInput): Doc
       tableHeader: true,
       cantSplit: true,
       children: [
-        makeCell('No', { widthPct: 8, align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG, sizeHalfPt: 17 }),
-        makeCell(nameHeader, { widthPct: 44, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG, sizeHalfPt: 17 }),
-        makeCell('Nac', { widthPct: 16, align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG, sizeHalfPt: 17 }),
-        makeCell(rankingCantHeader, { widthPct: 18, align: AlignmentType.RIGHT, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG, sizeHalfPt: 17 }),
-        makeCell(rankingFrecHeader, { widthPct: 14, align: AlignmentType.RIGHT, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG, sizeHalfPt: 17 }),
+        makeCell('No', { widthTwips: RANKING_COL_WIDTHS[0], align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG }),
+        makeCell(nameHeader, { widthTwips: RANKING_COL_WIDTHS[1], align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG }),
+        makeCell('Nac', { widthTwips: RANKING_COL_WIDTHS[2], align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG }),
+        makeCell(rankingCantHeader, { widthTwips: RANKING_COL_WIDTHS[3], align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG }),
+        makeCell(rankingFrecHeader, { widthTwips: RANKING_COL_WIDTHS[4], align: AlignmentType.CENTER, bold: true, color: COLOR_NAVY, bgColor: COLOR_HEADER_BG }),
       ],
     });
 
@@ -524,35 +657,39 @@ export function buildGeneralStatsDocxDocument(input: GeneralStatsDocxInput): Doc
               new TableRow({
                 cantSplit: true,
                 children: [
-                  makeCell(r.no || '', { widthPct: 8, align: AlignmentType.CENTER, sizeHalfPt: 17 }),
-                  makeCell(r.name || '—', { widthPct: 44, bold: true, color: COLOR_NAVY, sizeHalfPt: 17 }),
-                  makeCell(r.nac || '—', { widthPct: 16, align: AlignmentType.CENTER, sizeHalfPt: 17 }),
-                  makeCell(formatNum(r.cantidad, isConsolidated), { widthPct: 18, align: AlignmentType.RIGHT, sizeHalfPt: 17 }),
-                  makeCell(formatNum(r.frecuencia, isConsolidated), {
-                    widthPct: 14,
-                    align: AlignmentType.RIGHT,
+                  makeCell(r.no || '', { widthTwips: RANKING_COL_WIDTHS[0], align: AlignmentType.CENTER, bgColor: COLOR_WHITE }),
+                  makeCell(r.name || '—', { widthTwips: RANKING_COL_WIDTHS[1], align: AlignmentType.LEFT, bold: true, color: COLOR_NAVY, bgColor: COLOR_WHITE }),
+                  makeCell(r.nac && r.nac.trim() ? r.nac.trim() : '—', { widthTwips: RANKING_COL_WIDTHS[2], align: AlignmentType.CENTER, bgColor: COLOR_WHITE }),
+                  makeCell(formatInt(r.cantidad), { widthTwips: RANKING_COL_WIDTHS[3], align: AlignmentType.CENTER, bgColor: COLOR_WHITE }),
+                  makeCell(formatInt(r.frecuencia), {
+                    widthTwips: RANKING_COL_WIDTHS[4],
+                    align: AlignmentType.CENTER,
                     bold: true,
                     color: COLOR_NAVY,
-                    sizeHalfPt: 17,
+                    bgColor: COLOR_WHITE,
                   }),
                 ],
               })
           )
         : [
             new TableRow({
+              cantSplit: true,
               children: [
                 makeCell('Sin datos reportados para esta tabla.', {
+                  widthTwips: CONTENT_WIDTH_TWIPS,
                   columnSpan: 5,
                   align: AlignmentType.CENTER,
                   color: COLOR_MUTED,
-                  sizeHalfPt: 17,
+                  bgColor: COLOR_WHITE,
                 }),
               ],
             }),
           ];
 
     return new Table({
-      width: { size: 100, type: WidthType.PERCENTAGE },
+      layout: TableLayoutType.FIXED,
+      width: { size: CONTENT_WIDTH_TWIPS, type: WidthType.DXA },
+      columnWidths: RANKING_COL_WIDTHS,
       borders: tableBorders,
       rows: [header, ...dataRows],
     });
@@ -591,154 +728,85 @@ export function buildGeneralStatsDocxDocument(input: GeneralStatsDocxInput): Doc
     }))
   );
 
-  // Signature Footer Block BELOW Table 5:
-  // Bottom-left: Jefe de Programación | Bottom-right: Especialista en música / Coordinador musical
-  const chiefName = input.signatures.programmingChiefName.trim() || '__________________________';
+  // 6. Signature block: borderless 2 equal columns
+  // Left: Jefatura de Programación | Right: Especialista en Música
+  const chiefName = input.signatures.programmingChiefName.trim() || '______________________';
   const chiefRole = input.signatures.programmingChiefRole.trim() || DEFAULT_PROGRAMMING_CHIEF_ROLE;
-  const specName = input.signatures.specialistName.trim() || '__________________________';
+  const specName = input.signatures.specialistName.trim() || '______________________';
   const specRole = input.signatures.specialistRole.trim() || DEFAULT_SPECIALIST_ROLE;
 
+  const makeSignatureColumn = (name: string, role: string, widthTwips: number): TableCell =>
+    makeCell(
+      [
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 480, after: 40, line: TABLE_LINE_SPACING, lineRule: LineRuleType.AUTO },
+          children: [makeRun('__________________________', { color: COLOR_NAVY })],
+        }),
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 0, after: 20, line: TABLE_LINE_SPACING, lineRule: LineRuleType.AUTO },
+          children: [makeRun(name, { bold: true, color: COLOR_NAVY })],
+        }),
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 0, after: 20, line: TABLE_LINE_SPACING, lineRule: LineRuleType.AUTO },
+          children: [makeRun(role, { color: COLOR_TEXT })],
+        }),
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 0, after: 0, line: TABLE_LINE_SPACING, lineRule: LineRuleType.AUTO },
+          children: [makeRun(entityDisplay, { color: COLOR_MUTED })],
+        }),
+      ],
+      {
+        widthTwips,
+        borders: borderlessTableBorders,
+        topPadding: 100,
+        bottomPadding: 40,
+      }
+    );
+
   const signatureBlock = new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    layout: TableLayoutType.FIXED,
+    width: { size: CONTENT_WIDTH_TWIPS, type: WidthType.DXA },
+    columnWidths: SIGNATURE_COL_WIDTHS,
     borders: borderlessTableBorders,
     rows: [
       new TableRow({
         cantSplit: true,
         children: [
-          makeCell(
-            [
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                spacing: { before: 480, after: 40 },
-                children: [
-                  new TextRun({
-                    text: '__________________________________',
-                    color: COLOR_NAVY,
-                    size: 18,
-                    font: 'Calibri',
-                  }),
-                ],
-              }),
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                spacing: { before: 0, after: 20 },
-                children: [
-                  new TextRun({
-                    text: chiefName,
-                    bold: true,
-                    color: COLOR_NAVY,
-                    size: 19,
-                    font: 'Calibri',
-                  }),
-                ],
-              }),
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                spacing: { before: 0, after: 20 },
-                children: [
-                  new TextRun({
-                    text: chiefRole,
-                    color: COLOR_TEXT,
-                    size: 17,
-                    font: 'Calibri',
-                  }),
-                ],
-              }),
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                spacing: { before: 0, after: 0 },
-                children: [
-                  new TextRun({
-                    text: entityDisplay,
-                    color: COLOR_MUTED,
-                    size: 16,
-                    font: 'Calibri',
-                  }),
-                ],
-              }),
-            ],
-            { widthPct: 50, borders: borderlessTableBorders, topPadding: 120, bottomPadding: 60 }
-          ),
-          makeCell(
-            [
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                spacing: { before: 480, after: 40 },
-                children: [
-                  new TextRun({
-                    text: '__________________________________',
-                    color: COLOR_NAVY,
-                    size: 18,
-                    font: 'Calibri',
-                  }),
-                ],
-              }),
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                spacing: { before: 0, after: 20 },
-                children: [
-                  new TextRun({
-                    text: specName,
-                    bold: true,
-                    color: COLOR_NAVY,
-                    size: 19,
-                    font: 'Calibri',
-                  }),
-                ],
-              }),
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                spacing: { before: 0, after: 20 },
-                children: [
-                  new TextRun({
-                    text: specRole,
-                    color: COLOR_TEXT,
-                    size: 17,
-                    font: 'Calibri',
-                  }),
-                ],
-              }),
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                spacing: { before: 0, after: 0 },
-                children: [
-                  new TextRun({
-                    text: entityDisplay,
-                    color: COLOR_MUTED,
-                    size: 16,
-                    font: 'Calibri',
-                  }),
-                ],
-              }),
-            ],
-            { widthPct: 50, borders: borderlessTableBorders, topPadding: 120, bottomPadding: 60 }
-          ),
+          makeSignatureColumn(chiefName, chiefRole, SIGNATURE_COL_WIDTHS[0]),
+          makeSignatureColumn(specName, specRole, SIGNATURE_COL_WIDTHS[1]),
         ],
       }),
     ],
   });
 
   const zonesSubtitle = isZonesCumulative
-    ? 'Cantidad acumulada reportada por zona · % enteros recalculados sobre el total general (Cuba + Extranjera = 100%).'
-    : 'Porcentajes enteros calculados sobre el total general (Cuba + Extranjera = 100%).';
+    ? 'Cantidad acumulada reportada por zona · % enteros recalculados sobre el total general (Cuba + Extranjera = 100).'
+    : 'Porcentajes enteros calculados sobre el total general (Cuba + Extranjera = 100).';
+
+  const worksSubtitle = isConsolidated
+    ? 'Top 5 del período según frecuencia acumulada y presencia en los informes incluidos.'
+    : 'Principales obras difundidas en el informe mensual.';
 
   const rankingSubtitle = isCumulativeQty
     ? 'Top 5 del período según frecuencia acumulada, cantidad acumulada reportada y presencia en los informes incluidos.'
-    : undefined;
+    : 'Principales registros reportados en el informe mensual.';
+
+  const generatedAtText =
+    input.generatedAt ||
+    new Date().toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' });
 
   const generatedFooter = new Paragraph({
     alignment: AlignmentType.RIGHT,
-    spacing: { before: 220, after: 0 },
+    spacing: { before: 220, after: 0 }, // 11 pt before
     children: [
-      new TextRun({
-        text: `Generado por SRG Música · ${
-          input.generatedAt ||
-          new Date().toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })
-        }`,
+      makeRun(`Generado por SRG Música · ${generatedAtText}`, {
         italics: true,
         color: COLOR_MUTED,
-        size: 15,
-        font: 'Calibri',
+        sizeHalfPt: BODY_SIZE_HALF_PT,
       }),
     ],
   });
@@ -747,15 +815,37 @@ export function buildGeneralStatsDocxDocument(input: GeneralStatsDocxInput): Doc
     title: `Estadísticas musicales · Generales (${input.reportTypeLabel}) · ${entityDisplay}`,
     description: `Informe ${input.reportTypeLabel.toLowerCase()} de ${entityDisplay} — ${input.periodLabel}`,
     creator: 'SRG Música',
+    styles: {
+      default: {
+        document: {
+          run: {
+            font: FONT_FAMILY,
+            size: BODY_SIZE_HALF_PT,
+            color: COLOR_TEXT,
+          },
+          paragraph: {
+            spacing: { before: 0, after: 0 },
+          },
+        },
+      },
+      paragraphStyles: [],
+    },
     sections: [
       {
         properties: {
           page: {
+            size: {
+              width: A4_WIDTH_TWIPS,
+              height: A4_HEIGHT_TWIPS,
+            },
             margin: {
-              top: 720,
-              right: 720,
-              bottom: 720,
-              left: 720,
+              top: PAGE_MARGIN_TWIPS,
+              right: PAGE_MARGIN_TWIPS,
+              bottom: PAGE_MARGIN_TWIPS,
+              left: PAGE_MARGIN_TWIPS,
+              header: 0,
+              footer: 0,
+              gutter: 0,
             },
           },
         },
@@ -768,10 +858,7 @@ export function buildGeneralStatsDocxDocument(input: GeneralStatsDocxInput): Doc
             zonesSubtitle
           ),
           zonesTable,
-          ...makeSectionHeading(
-            '2. Obras musicales más difundidas',
-            isConsolidated ? 'Top 5 del período según los informes incluidos.' : undefined
-          ),
+          ...makeSectionHeading('2. Obras musicales más difundidas', worksSubtitle),
           worksTable,
           ...makeSectionHeading('3. Autores más difundidos', rankingSubtitle),
           authorsTable,
@@ -787,6 +874,7 @@ export function buildGeneralStatsDocxDocument(input: GeneralStatsDocxInput): Doc
   });
 }
 
+// Export DOCX binary blob and filename for browser downloads
 export async function generateGeneralStatsDocxBlob(
   input: GeneralStatsDocxInput
 ): Promise<{ blob: Blob; filename: string }> {

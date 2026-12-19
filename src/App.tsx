@@ -1,12 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../convex/_generated/api';
 import { ConvexProvider, useQuery } from 'convex/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AlertTriangle, X } from 'lucide-react';
-import { AdminDevicesView } from './core/components/admin/AdminDevicesView';
-import { AdminPermissionsView } from './core/components/admin/AdminPermissionsView';
 import { AdminShell } from './core/components/admin/AdminShell';
-import { AdminSyncView } from './core/components/admin/AdminSyncView';
 import { AppShell } from './core/components/AppShell';
 import { FirstHoverGuideOverlay } from './core/components/FirstHoverGuideOverlay';
 import {
@@ -16,7 +13,6 @@ import {
 import { LoginView } from './core/components/LoginView';
 import { ScopedFolderGateModal } from './core/components/ScopedFolderGateModal';
 import { ToastProvider, useToast } from './core/components/ToastProvider';
-import { UsersAdminView } from './core/components/UsersAdminView';
 import { RadioBayamoBrandMark } from './core/components/ui';
 import { AuthProvider, useAuth } from './core/context/AuthContext';
 import { db, setSetting } from './core/db/database';
@@ -68,15 +64,44 @@ import type {
   WorkspaceMode,
   WorkspaceUserSettings,
 } from './core/types';
-import { EstadisticasView } from './modules/estadisticas/EstadisticasView';
 import { MondayPendingReportModal } from './modules/producciones/components/MondayPendingReportModal';
 import { OnboardingGuideModal } from './modules/producciones/components/OnboardingGuideModal';
-import { ProduccionesModule } from './modules/producciones/ProduccionesModule';
 import {
   markMondayReportAcknowledged,
   shouldAutoShowMondayPendingReport,
 } from './modules/producciones/services/mondayReportService';
 import { formatFullDateEs, getTodayKey } from './modules/producciones/utils/scheduleUtils';
+
+const UsersAdminView = lazy(() =>
+  import('./core/components/UsersAdminView').then((m) => ({ default: m.UsersAdminView }))
+);
+const AdminDevicesView = lazy(() =>
+  import('./core/components/admin/AdminDevicesView').then((m) => ({ default: m.AdminDevicesView }))
+);
+const AdminPermissionsView = lazy(() =>
+  import('./core/components/admin/AdminPermissionsView').then((m) => ({
+    default: m.AdminPermissionsView,
+  }))
+);
+const AdminSyncView = lazy(() =>
+  import('./core/components/admin/AdminSyncView').then((m) => ({ default: m.AdminSyncView }))
+);
+const EstadisticasView = lazy(() =>
+  import('./modules/estadisticas/EstadisticasView').then((m) => ({ default: m.EstadisticasView }))
+);
+const ProduccionesModule = lazy(() =>
+  import('./modules/producciones/ProduccionesModule').then((m) => ({
+    default: m.ProduccionesModule,
+  }))
+);
+
+function SectionLoadingFallback() {
+  return (
+    <div className="flex min-h-[240px] items-center justify-center rounded-2xl border border-[#DCE4EF] bg-white p-8 text-xs font-semibold text-[#5B708F]">
+      Cargando módulo...
+    </div>
+  );
+}
 
 function isEstadisticasView(view: ViewId): view is EstadisticasViewId {
   return (
@@ -325,7 +350,7 @@ function AdminWorkspace({
         adminFolderName={adminFolderStatus?.folderName ?? null}
         onChangeAdminFolder={() => void handleOpenAdminFolderModal()}
       >
-        {renderView()}
+        <Suspense fallback={<SectionLoadingFallback />}>{renderView()}</Suspense>
       </AdminShell>
 
       {adminFolderStatus && (
@@ -814,41 +839,43 @@ function ProductionWorkspace({
           </div>
         )}
 
-        {showStatisticsView ? (
-          <EstadisticasView
-            activeView={effectiveStatsView}
-            workspaceMode={workspaceMode}
-            userStationName={stationName}
-            specialistStations={specialistStations}
-            selectedStationId={selectedStationId}
-            onSelectStation={setSelectedStationId}
-            specialistLoading={specialistLoading}
-            specialistError={specialistError}
-            specialistFolderName={specialistFolderStatus?.folderName ?? null}
-            onChangeSpecialistFolder={
-              workspaceMode === 'specialist'
-                ? () => void handleOpenSpecialistFolderModal()
-                : undefined
-            }
-          />
-        ) : (
-          <ProduccionesModule
-            activeView={activeProductionView}
-            stationName={stationName}
-            onStationNameChange={handleStationNameChange}
-            lastBackupAt={lastBackupAt}
-            lastModifiedAt={lastModifiedAt}
-            autoBackupEnabled={autoBackupEnabled}
-            lastAutoBackupAt={lastAutoBackupAt}
-            autoBackupStatus={autoBackupStatus}
-            autoBackupError={autoBackupError}
-            programs={programs}
-            deliveries={deliveries}
-            onNavigate={handleNavigate}
-            onReplayWelcomeTour={() => setShowOnboardingGuide(true)}
-            onOpenMondayReport={() => setMondayReportState({ open: true, isAuto: false })}
-          />
-        )}
+        <Suspense fallback={<SectionLoadingFallback />}>
+          {showStatisticsView ? (
+            <EstadisticasView
+              activeView={effectiveStatsView}
+              workspaceMode={workspaceMode}
+              userStationName={stationName}
+              specialistStations={specialistStations}
+              selectedStationId={selectedStationId}
+              onSelectStation={setSelectedStationId}
+              specialistLoading={specialistLoading}
+              specialistError={specialistError}
+              specialistFolderName={specialistFolderStatus?.folderName ?? null}
+              onChangeSpecialistFolder={
+                workspaceMode === 'specialist'
+                  ? () => void handleOpenSpecialistFolderModal()
+                  : undefined
+              }
+            />
+          ) : (
+            <ProduccionesModule
+              activeView={activeProductionView}
+              stationName={stationName}
+              onStationNameChange={handleStationNameChange}
+              lastBackupAt={lastBackupAt}
+              lastModifiedAt={lastModifiedAt}
+              autoBackupEnabled={autoBackupEnabled}
+              lastAutoBackupAt={lastAutoBackupAt}
+              autoBackupStatus={autoBackupStatus}
+              autoBackupError={autoBackupError}
+              programs={programs}
+              deliveries={deliveries}
+              onNavigate={handleNavigate}
+              onReplayWelcomeTour={() => setShowOnboardingGuide(true)}
+              onOpenMondayReport={() => setMondayReportState({ open: true, isAuto: false })}
+            />
+          )}
+        </Suspense>
       </AppShell>
 
       {workspaceMode === 'user' && (

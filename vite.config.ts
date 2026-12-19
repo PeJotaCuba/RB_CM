@@ -118,8 +118,8 @@ export default defineConfig(({ mode }) => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
@@ -135,7 +135,49 @@ export default defineConfig(({ mode }) => {
     resolve: {
       dedupe: ['react', 'react-dom'],
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
+      },
+    },
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'vendor-react',
+                test: /node_modules\/(react|react-dom|scheduler)\//,
+              },
+              {
+                name: 'vendor-convex',
+                test: /node_modules\/convex\//,
+              },
+              {
+                name: 'vendor-dexie',
+                test: /node_modules\/(dexie|dexie-react-hooks)\//,
+              },
+              {
+                name: 'vendor-charts',
+                test: /node_modules\/(recharts|d3-|victory-vendor)\//,
+              },
+              {
+                name: 'vendor-pdf',
+                test: /node_modules\/(jspdf|jspdf-autotable)\//,
+              },
+              {
+                name: 'vendor-docx',
+                test: /node_modules\/docx\//,
+              },
+              {
+                name: 'vendor-zip',
+                test: /node_modules\/(jszip|pako)\//,
+              },
+              {
+                name: 'vendor-icons',
+                test: /node_modules\/lucide-react\//,
+              },
+            ],
+          },
+        },
       },
     },
     server: {

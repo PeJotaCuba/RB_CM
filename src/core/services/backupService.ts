@@ -5,6 +5,7 @@ import type {
   FrequencyType,
   RadioControlBackup,
 } from '../types';
+import { flushSyncNow } from './syncEngine';
 import {
   ensureOnlineClient,
   getActiveSessionToken,
@@ -171,7 +172,6 @@ export async function restoreBackup(
   );
 
   // Pull restored records immediately into local Dexie cache and active UI state
-  const { flushSyncNow } = await import('./syncEngine');
   await flushSyncNow();
 
   return {
