@@ -2,19 +2,27 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-function resolvePublicConvexUrl(): string {
-  const fromEnv = process.env.VITE_CONVEX_URL || process.env.CONVEX_URL || '';
-  if (fromEnv.trim().startsWith('https://')) {
-    return fromEnv.trim().replace(/\/$/, '');
+function resolvePublicConvexUrl(mode: string): string {
+  const loaded = loadEnv(mode, process.cwd(), '');
+  const candidates = [
+    process.env.VITE_CONVEX_URL,
+    loaded.VITE_CONVEX_URL,
+    process.env.CONVEX_URL,
+    loaded.CONVEX_URL,
+  ];
+  for (const raw of candidates) {
+    if (typeof raw === 'string' && raw.trim().startsWith('https://')) {
+      return raw.trim().replace(/\/$/, '');
+    }
   }
   return '';
 }
 
-export default defineConfig(() => {
-  const publicConvexUrl = resolvePublicConvexUrl();
+export default defineConfig(({ mode }) => {
+  const publicConvexUrl = resolvePublicConvexUrl(mode);
 
   return {
     define: {
