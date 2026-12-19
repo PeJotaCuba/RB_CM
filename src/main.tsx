@@ -17,12 +17,45 @@ import './index.css';
 
 initPWAInstallStore();
 
+let hadController =
+  typeof navigator !== 'undefined' &&
+  'serviceWorker' in navigator &&
+  Boolean(navigator.serviceWorker.controller);
+let reloadingForSwUpdate = false;
+
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) {
+      hadController = true;
+      return;
+    }
+    if (reloadingForSwUpdate) return;
+    reloadingForSwUpdate = true;
+    window.location.reload();
+  });
+}
+
 registerSW({
   immediate: true,
   onRegisteredSW(_swUrl, registration) {
-    if (registration && (registration.active || registration.waiting || registration.installing)) {
+    if (!registration) return;
+    if (registration.active || registration.waiting || registration.installing) {
       markServiceWorkerReady();
     }
+    const checkForUpdate = () => {
+      if (navigator.onLine) {
+        void registration.update().catch(() => {
+          // ignore offline/transient update errors
+        });
+      }
+    };
+    checkForUpdate();
+    window.addEventListener('online', checkForUpdate);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        checkForUpdate();
+      }
+    });
   },
   onOfflineReady() {
     markServiceWorkerReady();

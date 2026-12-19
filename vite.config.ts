@@ -9,8 +9,8 @@ function resolvePublicConvexUrl(mode: string): string {
   const loaded = loadEnv(mode, process.cwd(), '');
   const candidates = [
     process.env.VITE_CONVEX_URL,
-    loaded.VITE_CONVEX_URL,
     process.env.CONVEX_URL,
+    loaded.VITE_CONVEX_URL,
     loaded.CONVEX_URL,
   ];
   for (const raw of candidates) {
