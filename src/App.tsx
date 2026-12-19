@@ -82,7 +82,8 @@ function isEstadisticasView(view: ViewId): view is EstadisticasViewId {
   return (
     view === 'stats_generales' ||
     view === 'stats_incidental' ||
-    view === 'stats_instrumental'
+    view === 'stats_instrumental' ||
+    view === 'stats_validacion'
   );
 }
 

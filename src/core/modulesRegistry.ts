@@ -99,6 +99,14 @@ export const MODULES_REGISTRY: StationModuleDefinition[] = [
         iconName: 'Music2',
         mobileQuickNav: false,
       },
+      {
+        id: 'stats_validacion',
+        label: 'Datos de validación',
+        shortLabel: 'Validación',
+        description: 'Firmas y cargos oficiales incluidos al pie de los informes Word.',
+        iconName: 'ShieldCheck',
+        mobileQuickNav: false,
+      },
     ],
   },
 ];

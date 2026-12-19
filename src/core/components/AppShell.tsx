@@ -16,6 +16,7 @@ import {
   Menu,
   Music2,
   Radio,
+  ShieldCheck,
   Sparkles,
   UserCheck,
   X,
@@ -75,6 +76,8 @@ function ViewIcon({ name, className }: { name: SubViewDefinition['iconName']; cl
       return <Sparkles className={className} />;
     case 'Music2':
       return <Music2 className={className} />;
+    case 'ShieldCheck':
+      return <ShieldCheck className={className} />;
     default:
       return <Home className={className} />;
   }

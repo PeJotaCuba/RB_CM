@@ -156,4 +156,83 @@ export default defineSchema({
   })
     .index('by_userId', ['userId'])
     .index('by_timestamp', ['timestamp']),
+
+  generalStatsReports: defineTable({
+    stationKey: v.string(),
+    stationName: v.string(),
+    month: v.number(), // 1..12
+    year: v.number(),
+    sourceFileName: v.string(),
+    zones: v.array(
+      v.object({
+        no: v.string(),
+        zona: v.string(),
+        cantidadObras: v.union(v.number(), v.null()),
+        porcientoObras: v.union(v.number(), v.null()),
+        cantidadAutores: v.union(v.number(), v.null()),
+        porcientoAutores: v.union(v.number(), v.null()),
+        cantidadInterpretes: v.union(v.number(), v.null()),
+        porcientoInterpretes: v.union(v.number(), v.null()),
+      })
+    ),
+    topWorks: v.array(
+      v.object({
+        no: v.string(),
+        titulo: v.string(),
+        interprete: v.string(),
+        nacInterprete: v.string(),
+        autor: v.string(),
+        nacAutor: v.string(),
+        frecuencia: v.union(v.number(), v.null()),
+      })
+    ),
+    topAuthors: v.array(
+      v.object({
+        no: v.string(),
+        autor: v.string(),
+        nac: v.string(),
+        cantidad: v.union(v.number(), v.null()),
+        frecuencia: v.union(v.number(), v.null()),
+      })
+    ),
+    topInterpreters: v.array(
+      v.object({
+        no: v.string(),
+        interprete: v.string(),
+        nac: v.string(),
+        cantidad: v.union(v.number(), v.null()),
+        frecuencia: v.union(v.number(), v.null()),
+      })
+    ),
+    topGenres: v.array(
+      v.object({
+        no: v.string(),
+        genero: v.string(),
+        nac: v.string(),
+        cantidad: v.union(v.number(), v.null()),
+        frecuencia: v.union(v.number(), v.null()),
+      })
+    ),
+    importedByUserId: v.id('users'),
+    importedByUsername: v.string(),
+    importedByMode: v.union(v.literal('user'), v.literal('specialist')),
+    lastDeviceId: v.optional(v.string()),
+    createdAt: v.string(),
+    updatedAt: v.string(),
+  })
+    .index('by_station_year_month', ['stationKey', 'year', 'month'])
+    .index('by_station', ['stationKey'])
+    .index('by_updatedAt', ['updatedAt']),
+
+  statsValidationConfigs: defineTable({
+    scopeKey: v.string(), // 'provincial_granma' OR stationId from toStationId(officialStation)
+    scopeLabel: v.string(), // 'Sistema de la Radio en Granma' OR official 6-station name
+    specialistName: v.string(),
+    specialistRole: v.string(),
+    programmingChiefName: v.string(),
+    programmingChiefRole: v.string(),
+    updatedByUserId: v.id('users'),
+    updatedByUsername: v.string(),
+    updatedAt: v.string(),
+  }).index('by_scopeKey', ['scopeKey']),
 });

@@ -549,6 +549,14 @@ function classifyUserAuditAction(action: string): {
       return { category: 'activity', label: 'Entrega eliminada' };
     case 'settings_updated':
       return { category: 'activity', label: 'Ajustes de emisora' };
+    case 'stats_general_imported':
+      return { category: 'activity', label: 'Estadísticas importadas' };
+    case 'stats_general_replaced':
+      return { category: 'activity', label: 'Estadísticas reemplazadas' };
+    case 'stats_general_deleted':
+      return { category: 'activity', label: 'Estadísticas eliminadas' };
+    case 'stats_validation_updated':
+      return { category: 'activity', label: 'Datos de validación' };
     case 'password_change':
       return { category: 'security', label: 'Cambio de clave' };
     case 'restore_catalog':

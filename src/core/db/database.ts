@@ -23,11 +23,95 @@ export interface CachedWorkspace {
   syncedAt: string;
 }
 
+export interface CachedGeneralStatsReport {
+  reportKey: string; // `${stationKey}::${year}-${MM}`
+  stationKey: string;
+  stationName: string;
+  month: number;
+  year: number;
+  sourceFileName: string;
+  zones: Array<{
+    no: string;
+    zona: string;
+    cantidadObras: number | null;
+    porcientoObras: number | null;
+    cantidadAutores: number | null;
+    porcientoAutores: number | null;
+    cantidadInterpretes: number | null;
+    porcientoInterpretes: number | null;
+  }>;
+  topWorks: Array<{
+    no: string;
+    titulo: string;
+    interprete: string;
+    nacInterprete: string;
+    autor: string;
+    nacAutor: string;
+    frecuencia: number | null;
+  }>;
+  topAuthors: Array<{
+    no: string;
+    autor: string;
+    nac: string;
+    cantidad: number | null;
+    frecuencia: number | null;
+  }>;
+  topInterpreters: Array<{
+    no: string;
+    interprete: string;
+    nac: string;
+    cantidad: number | null;
+    frecuencia: number | null;
+  }>;
+  topGenres: Array<{
+    no: string;
+    genero: string;
+    nac: string;
+    cantidad: number | null;
+    frecuencia: number | null;
+  }>;
+  importedByUsername: string;
+  importedByMode: 'user' | 'specialist';
+  syncStatus: 'synced' | 'pending' | 'error';
+  syncError?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GeneralStatsSyncQueueItem {
+  reportKey: string;
+  stationKey: string;
+  stationName?: string;
+  month?: number;
+  year?: number;
+  action?: 'upsert' | 'delete';
+  mode: 'user' | 'specialist';
+  confirmReplace: boolean;
+  queuedAt: string;
+  lastError?: string | null;
+}
+
+export interface CachedValidationConfig {
+  scopeKey: string; // 'provincial_granma' OR stationKey
+  scopeLabel: string; // 'Sistema de la Radio en Granma' OR official station name
+  specialistName: string; // Bottom-right signature
+  specialistRole: string; // e.g. 'Especialista en Música' / 'Coordinador Musical'
+  programmingChiefName: string; // Bottom-left signature
+  programmingChiefRole: string; // Default: 'Jefe de Programación'
+  updatedByUsername: string;
+  updatedAt: string;
+  syncStatus: 'synced' | 'pending' | 'error';
+  syncError?: string | null;
+}
+
 export class SrgMusicaCacheDB extends Dexie {
   settings!: EntityTable<SettingEntry, 'key'>;
   cachedWorkspaces!: EntityTable<CachedWorkspace, 'userId'>;
   syncQueue!: EntityTable<SyncQueueEntry, 'id'>;
   auditLog!: EntityTable<AuditLogEntry, 'id'>;
+  generalStatsReports!: EntityTable<CachedGeneralStatsReport, 'reportKey'>;
+  generalStatsSyncQueue!: EntityTable<GeneralStatsSyncQueueItem, 'reportKey'>;
+  statsValidationConfigs!: EntityTable<CachedValidationConfig, 'scopeKey'>;
 
   constructor() {
     super('SrgMusicaDB');
@@ -43,6 +127,25 @@ export class SrgMusicaCacheDB extends Dexie {
       cachedWorkspaces: 'userId, syncedAt',
       syncQueue: '++id, userId, [userId+entityType+entityKey], updatedAt',
       auditLog: '++id, action, timestamp',
+    });
+
+    this.version(3).stores({
+      settings: 'key',
+      cachedWorkspaces: 'userId, syncedAt',
+      syncQueue: '++id, userId, [userId+entityType+entityKey], updatedAt',
+      auditLog: '++id, action, timestamp',
+      generalStatsReports: 'reportKey, stationKey, [stationKey+year+month], syncStatus, updatedAt',
+      generalStatsSyncQueue: 'reportKey, stationKey, queuedAt',
+    });
+
+    this.version(4).stores({
+      settings: 'key',
+      cachedWorkspaces: 'userId, syncedAt',
+      syncQueue: '++id, userId, [userId+entityType+entityKey], updatedAt',
+      auditLog: '++id, action, timestamp',
+      generalStatsReports: 'reportKey, stationKey, [stationKey+year+month], syncStatus, updatedAt',
+      generalStatsSyncQueue: 'reportKey, stationKey, queuedAt',
+      statsValidationConfigs: 'scopeKey, syncStatus, updatedAt',
     });
   }
 }

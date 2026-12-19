@@ -143,7 +143,8 @@ export type ProduccionesViewId =
 export type EstadisticasViewId =
   | 'stats_generales'
   | 'stats_incidental'
-  | 'stats_instrumental';
+  | 'stats_instrumental'
+  | 'stats_validacion';
 
 export type AdminViewId =
   | 'admin_users'
