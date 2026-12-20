@@ -557,6 +557,10 @@ function classifyUserAuditAction(action: string): {
       return { category: 'activity', label: 'Estadísticas eliminadas' };
     case 'stats_validation_updated':
       return { category: 'activity', label: 'Datos de validación' };
+    case 'bayamo_conflict_requested':
+      return { category: 'activity', label: 'Solicitud de conflicto' };
+    case 'bayamo_conflict_resolved':
+      return { category: 'activity', label: 'Conflicto resuelto' };
     case 'password_change':
       return { category: 'security', label: 'Cambio de clave' };
     case 'restore_catalog':

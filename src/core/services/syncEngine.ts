@@ -31,12 +31,17 @@ type WorkspaceListener = (snapshot: {
 type SyncStatusListener = (status: SyncStatusState) => void;
 type DeviceRevokedListener = () => void;
 
+const DEFAULT_SYNC_DEBOUNCE_MS = 2500;
+const PASSIVE_PULL_COOLDOWN_MS = 45_000;
+
 let activeUser: AuthUser | null = null;
 let activeSessionToken = '';
 let activePermissions: RolePermissions = DEFAULT_USER_ROLE_PERMISSIONS;
 let syncTimer: ReturnType<typeof setTimeout> | null = null;
 let isFlushing = false;
 let rerunFlush = false;
+let lastAttemptedFlushAt = 0;
+let consecutiveFailures = 0;
 
 let currentSyncStatus: SyncStatusState = {
   phase: 'idle',
@@ -190,31 +195,41 @@ async function persistMemoryAndMarkModified(): Promise<void> {
   });
   await setSetting('lastModifiedAt', now);
   emitWorkspace();
-  scheduleAutoBackup(600);
+  scheduleAutoBackup(900);
 }
 
-async function upsertQueueEntry(entry: Omit<SyncQueueEntry, 'id' | 'attempts'>): Promise<void> {
-  const existing = await db.syncQueue
-    .where('[userId+entityType+entityKey]')
-    .equals([entry.userId, entry.entityType, entry.entityKey])
-    .first();
+async function upsertQueueEntriesBatch(
+  entries: Array<Omit<SyncQueueEntry, 'id' | 'attempts'>>
+): Promise<void> {
+  if (entries.length === 0) return;
+  const userId = entries[0].userId;
 
-  if (existing?.id) {
-    await db.syncQueue.update(existing.id, {
-      op: entry.op,
-      payload: entry.payload,
-      updatedAt: entry.updatedAt,
-      deviceId: entry.deviceId,
-      lastError: undefined,
-    });
-  } else {
-    await db.syncQueue.add({
-      ...entry,
-      attempts: 0,
-    });
-  }
+  await db.transaction('rw', db.syncQueue, async () => {
+    for (const entry of entries) {
+      const existing = await db.syncQueue
+        .where('[userId+entityType+entityKey]')
+        .equals([entry.userId, entry.entityType, entry.entityKey])
+        .first();
 
-  const pendingCount = await db.syncQueue.where('userId').equals(entry.userId).count();
+      if (existing?.id) {
+        await db.syncQueue.update(existing.id, {
+          op: entry.op,
+          payload: entry.payload,
+          updatedAt: entry.updatedAt,
+          deviceId: entry.deviceId,
+          attempts: 0,
+          lastError: undefined,
+        });
+      } else {
+        await db.syncQueue.add({
+          ...entry,
+          attempts: 0,
+        });
+      }
+    }
+  });
+
+  const pendingCount = await db.syncQueue.where('userId').equals(userId).count();
   emitSyncStatus({
     pendingCount,
     phase:
@@ -222,12 +237,20 @@ async function upsertQueueEntry(entry: Omit<SyncQueueEntry, 'id' | 'attempts'>):
   });
 }
 
-function scheduleFlush(delayMs = 450): void {
+async function upsertQueueEntry(entry: Omit<SyncQueueEntry, 'id' | 'attempts'>): Promise<void> {
+  await upsertQueueEntriesBatch([entry]);
+}
+
+function scheduleFlush(delayMs = DEFAULT_SYNC_DEBOUNCE_MS): void {
   if (syncTimer) clearTimeout(syncTimer);
   syncTimer = setTimeout(() => {
     syncTimer = null;
-    void flushSyncNow();
+    void flushSyncNow({ force: true });
   }, delayMs);
+}
+
+export function hasPendingProductionTimer(): boolean {
+  return syncTimer !== null;
 }
 
 /** Generate a monotonic ISO timestamp so rapid edits on the same device always beat prior ones */
@@ -316,8 +339,150 @@ export async function localUpsertProgram(input: {
     deviceId: device.deviceId,
   });
 
-  scheduleFlush(450);
+  scheduleFlush();
   return updatedProgram;
+}
+
+export async function localBulkImportPrograms(
+  items: Array<{
+    existingId?: string;
+    name: string;
+    frequencyType: FrequencyType;
+    daysOfWeek: number[];
+    isSpecial: boolean;
+  }>
+): Promise<{ added: number; updated: number }> {
+  if (!activeUser || activeUser.role === 'admin') {
+    throw new Error('Solo cuentas de producción pueden modificar programas.');
+  }
+  if (items.length === 0) {
+    return { added: 0, updated: 0 };
+  }
+
+  const device = getOrCreateDeviceDescriptor();
+  const nextList = [...memoryPrograms];
+  let maxOrder = nextList.reduce(
+    (acc, p) => (p.deletedAt ? acc : Math.max(acc, p.orderIndex || 0)),
+    0
+  );
+
+  const queueEntries: Array<Omit<SyncQueueEntry, 'id' | 'attempts'>> = [];
+  let added = 0;
+  let updated = 0;
+  let lastTs = '';
+
+  for (const item of items) {
+    const cleanName = item.name.trim();
+    if (!cleanName) continue;
+
+    const existingIdx = item.existingId
+      ? nextList.findIndex(
+          (p) => !p.deletedAt && (p.id === item.existingId || p.clientId === item.existingId)
+        )
+      : -1;
+    const existing = existingIdx >= 0 ? nextList[existingIdx] : undefined;
+
+    const ts = nextTimestamp(
+      existing?.updatedAt && existing.updatedAt > lastTs ? existing.updatedAt : lastTs || undefined
+    );
+    lastTs = ts;
+
+    if (existing) {
+      const sharedId = existing.clientId || existing.id || generateUuid();
+      const updatedProgram: Program = {
+        ...existing,
+        id: sharedId,
+        clientId: sharedId,
+        name: cleanName,
+        frequencyType: item.frequencyType,
+        daysOfWeek: item.isSpecial ? [] : [...item.daysOfWeek],
+        isSpecial: item.isSpecial,
+        active: true,
+        deletedAt: undefined,
+        updatedAt: ts,
+      };
+      nextList[existingIdx] = updatedProgram;
+      queueEntries.push({
+        userId: activeUser.id,
+        entityType: 'program',
+        entityKey: sharedId,
+        op: 'upsert',
+        payload: {
+          clientId: sharedId,
+          code: updatedProgram.code,
+          name: updatedProgram.name,
+          frequencyType: updatedProgram.frequencyType,
+          daysOfWeek: updatedProgram.daysOfWeek,
+          isSpecial: updatedProgram.isSpecial,
+          scheduleTime: updatedProgram.scheduleTime || '',
+          responsible: updatedProgram.responsible || '',
+          notes: updatedProgram.notes || '',
+          active: updatedProgram.active,
+          orderIndex: updatedProgram.orderIndex,
+          createdAt: updatedProgram.createdAt,
+          updatedAt: updatedProgram.updatedAt,
+        },
+        updatedAt: ts,
+        deviceId: device.deviceId,
+      });
+      updated += 1;
+    } else {
+      maxOrder += 1;
+      const sharedId = generateUuid();
+      const createdProgram: Program = {
+        id: sharedId,
+        clientId: sharedId,
+        code: `PRG-${String(maxOrder).padStart(3, '0')}`,
+        name: cleanName,
+        frequencyType: item.frequencyType,
+        daysOfWeek: item.isSpecial ? [] : [...item.daysOfWeek],
+        isSpecial: item.isSpecial,
+        scheduleTime: '',
+        responsible: '',
+        notes: '',
+        active: true,
+        orderIndex: maxOrder,
+        deletedAt: undefined,
+        createdAt: ts,
+        updatedAt: ts,
+      };
+      nextList.push(createdProgram);
+      queueEntries.push({
+        userId: activeUser.id,
+        entityType: 'program',
+        entityKey: sharedId,
+        op: 'upsert',
+        payload: {
+          clientId: sharedId,
+          code: createdProgram.code,
+          name: createdProgram.name,
+          frequencyType: createdProgram.frequencyType,
+          daysOfWeek: createdProgram.daysOfWeek,
+          isSpecial: createdProgram.isSpecial,
+          scheduleTime: '',
+          responsible: '',
+          notes: '',
+          active: true,
+          orderIndex: createdProgram.orderIndex,
+          createdAt: createdProgram.createdAt,
+          updatedAt: createdProgram.updatedAt,
+        },
+        updatedAt: ts,
+        deviceId: device.deviceId,
+      });
+      added += 1;
+    }
+  }
+
+  if (queueEntries.length === 0) {
+    return { added: 0, updated: 0 };
+  }
+
+  memoryPrograms = nextList;
+  await persistMemoryAndMarkModified();
+  await upsertQueueEntriesBatch(queueEntries);
+  scheduleFlush(250);
+  return { added, updated };
 }
 
 export async function localSwapProgramOrder(firstId: string, secondId: string): Promise<void> {
@@ -344,34 +509,36 @@ export async function localSwapProgramOrder(firstId: string, secondId: string): 
   );
 
   await persistMemoryAndMarkModified();
-  for (const item of [nextA, nextB]) {
-    const cid = item.clientId || item.id!;
-    await upsertQueueEntry({
-      userId: activeUser.id,
-      entityType: 'program',
-      entityKey: cid,
-      op: 'upsert',
-      payload: {
-        clientId: cid,
-        code: item.code,
-        name: item.name,
-        frequencyType: item.frequencyType,
-        daysOfWeek: item.daysOfWeek,
-        isSpecial: item.isSpecial,
-        scheduleTime: item.scheduleTime || '',
-        responsible: item.responsible || '',
-        notes: item.notes || '',
-        active: item.active,
-        orderIndex: item.orderIndex,
-        createdAt: item.createdAt,
+  await upsertQueueEntriesBatch(
+    [nextA, nextB].map((item) => {
+      const cid = item.clientId || item.id!;
+      return {
+        userId: activeUser!.id,
+        entityType: 'program' as const,
+        entityKey: cid,
+        op: 'upsert' as const,
+        payload: {
+          clientId: cid,
+          code: item.code,
+          name: item.name,
+          frequencyType: item.frequencyType,
+          daysOfWeek: item.daysOfWeek,
+          isSpecial: item.isSpecial,
+          scheduleTime: item.scheduleTime || '',
+          responsible: item.responsible || '',
+          notes: item.notes || '',
+          active: item.active,
+          orderIndex: item.orderIndex,
+          createdAt: item.createdAt,
+          updatedAt: item.updatedAt,
+        },
         updatedAt: item.updatedAt,
-      },
-      updatedAt: item.updatedAt,
-      deviceId: device.deviceId,
-    });
-  }
+        deviceId: device.deviceId,
+      };
+    })
+  );
 
-  scheduleFlush(450);
+  scheduleFlush();
 }
 
 export async function localDeleteProgram(programId: string): Promise<void> {
@@ -392,46 +559,44 @@ export async function localDeleteProgram(programId: string): Promise<void> {
     p.id === target.id || p.clientId === cid ? tombstonedProgram : p
   );
 
-  await upsertQueueEntry({
-    userId: activeUser.id,
-    entityType: 'program',
-    entityKey: cid,
-    op: 'delete',
-    payload: {
-      clientId: cid,
-      code: target.code,
-      name: target.name,
-      frequencyType: target.frequencyType,
-      daysOfWeek: target.daysOfWeek,
-      isSpecial: target.isSpecial,
-      scheduleTime: target.scheduleTime || '',
-      responsible: target.responsible || '',
-      notes: target.notes || '',
-      active: false,
-      orderIndex: target.orderIndex,
-      createdAt: target.createdAt,
+  const batchEntries: Array<Omit<SyncQueueEntry, 'id' | 'attempts'>> = [
+    {
+      userId: activeUser.id,
+      entityType: 'program',
+      entityKey: cid,
+      op: 'delete',
+      payload: {
+        clientId: cid,
+        code: target.code,
+        name: target.name,
+        frequencyType: target.frequencyType,
+        daysOfWeek: target.daysOfWeek,
+        isSpecial: target.isSpecial,
+        scheduleTime: target.scheduleTime || '',
+        responsible: target.responsible || '',
+        notes: target.notes || '',
+        active: false,
+        orderIndex: target.orderIndex,
+        createdAt: target.createdAt,
+        updatedAt: now,
+        deletedAt: now,
+      },
       updatedAt: now,
-      deletedAt: now,
+      deviceId: device.deviceId,
     },
-    updatedAt: now,
-    deviceId: device.deviceId,
-  });
+  ];
 
-  // Also tombstone deliveries associated with this program
+  // Also tombstone deliveries associated with this program in a single memory & Dexie batch
   const relatedDeliveries = memoryDeliveries.filter(
     (d) => (d.programClientId === cid || d.programId === cid) && !d.deletedAt
   );
   if (relatedDeliveries.length > 0) {
-    memoryDeliveries = memoryDeliveries.map((d) => {
-      if (d.programClientId === cid || d.programId === cid) {
-        return { ...d, deletedAt: now, updatedAt: nextTimestamp(d.updatedAt) };
-      }
-      return d;
-    });
+    const nextDeliveriesMap = new Map<string, string>();
     for (const del of relatedDeliveries) {
       const delKey = `${cid}__${del.date}`;
       const dTs = nextTimestamp(del.updatedAt);
-      await upsertQueueEntry({
+      nextDeliveriesMap.set(delKey, dTs);
+      batchEntries.push({
         userId: activeUser.id,
         entityType: 'delivery',
         entityKey: delKey,
@@ -449,32 +614,40 @@ export async function localDeleteProgram(programId: string): Promise<void> {
         deviceId: device.deviceId,
       });
     }
+    memoryDeliveries = memoryDeliveries.map((d) => {
+      if (d.programClientId === cid || d.programId === cid) {
+        const delKey = `${cid}__${d.date}`;
+        const dTs = nextDeliveriesMap.get(delKey) || nextTimestamp(d.updatedAt);
+        return { ...d, deletedAt: dTs, updatedAt: dTs };
+      }
+      return d;
+    });
   }
 
   await persistMemoryAndMarkModified();
-  scheduleFlush(450);
+  await upsertQueueEntriesBatch(batchEntries);
+  scheduleFlush();
 }
 
-export async function localSetDeliveryStatus(
+function buildDeliveryMutation(
   programId: string,
   date: string,
   status: DeliveryStatus | null,
-  note?: string
-): Promise<void> {
-  if (!activeUser || activeUser.role === 'admin') {
-    throw new Error('Solo cuentas de producción pueden registrar entregas.');
-  }
-
+  note: string | undefined,
+  deviceId: string,
+  userId: string,
+  deliveriesList: DeliveryRecord[],
+  deliveriesIdxByKey: Map<string, number>
+): {
+  nextRecord: DeliveryRecord;
+  existingIdx: number;
+  queueEntry: Omit<SyncQueueEntry, 'id' | 'attempts'>;
+} {
   const prog = memoryPrograms.find((p) => p.id === programId || p.clientId === programId);
   const progClientId = prog?.clientId || prog?.id || programId;
   const naturalKey = `${progClientId}__${date}`;
-  const device = getOrCreateDeviceDescriptor();
-
-  const existingIdx = memoryDeliveries.findIndex(
-    (d) =>
-      (d.programClientId === progClientId || d.programId === progClientId) && d.date === date
-  );
-  const existing = existingIdx >= 0 ? memoryDeliveries[existingIdx] : undefined;
+  const existingIdx = deliveriesIdxByKey.get(naturalKey) ?? -1;
+  const existing = existingIdx >= 0 ? deliveriesList[existingIdx] : undefined;
   const now = nextTimestamp(existing?.updatedAt);
   const cleanNote = note !== undefined ? note.trim() : existing?.note || '';
 
@@ -490,51 +663,45 @@ export async function localSetDeliveryStatus(
       deletedAt: now,
       updatedAt: now,
     };
-    if (existingIdx >= 0) {
-      memoryDeliveries = memoryDeliveries.map((d, i) => (i === existingIdx ? tombstone : d));
-    } else {
-      memoryDeliveries = [...memoryDeliveries, tombstone];
-    }
-
-    await persistMemoryAndMarkModified();
-    await upsertQueueEntry({
-      userId: activeUser.id,
-      entityType: 'delivery',
-      entityKey: naturalKey,
-      op: 'delete',
-      payload: {
-        clientId: naturalKey,
-        programClientId: progClientId,
-        date,
-        status: tombstone.status,
-        note: '',
+    return {
+      nextRecord: tombstone,
+      existingIdx,
+      queueEntry: {
+        userId,
+        entityType: 'delivery',
+        entityKey: naturalKey,
+        op: 'delete',
+        payload: {
+          clientId: naturalKey,
+          programClientId: progClientId,
+          date,
+          status: tombstone.status,
+          note: '',
+          updatedAt: now,
+          deletedAt: now,
+        },
         updatedAt: now,
-        deletedAt: now,
+        deviceId,
       },
-      updatedAt: now,
-      deviceId: device.deviceId,
-    });
-  } else {
-    const record: DeliveryRecord = {
-      id: naturalKey,
-      clientId: naturalKey,
-      programId: progClientId,
-      programClientId: progClientId,
-      date,
-      status,
-      note: cleanNote,
-      deletedAt: undefined,
-      updatedAt: now,
     };
-    if (existingIdx >= 0) {
-      memoryDeliveries = memoryDeliveries.map((d, i) => (i === existingIdx ? record : d));
-    } else {
-      memoryDeliveries = [...memoryDeliveries, record];
-    }
+  }
 
-    await persistMemoryAndMarkModified();
-    await upsertQueueEntry({
-      userId: activeUser.id,
+  const record: DeliveryRecord = {
+    id: naturalKey,
+    clientId: naturalKey,
+    programId: progClientId,
+    programClientId: progClientId,
+    date,
+    status,
+    note: cleanNote,
+    deletedAt: undefined,
+    updatedAt: now,
+  };
+  return {
+    nextRecord: record,
+    existingIdx,
+    queueEntry: {
+      userId,
       entityType: 'delivery',
       entityKey: naturalKey,
       op: 'upsert',
@@ -547,11 +714,53 @@ export async function localSetDeliveryStatus(
         updatedAt: now,
       },
       updatedAt: now,
-      deviceId: device.deviceId,
-    });
+      deviceId,
+    },
+  };
+}
+
+export async function localSetDeliveryStatus(
+  programId: string,
+  date: string,
+  status: DeliveryStatus | null,
+  note?: string
+): Promise<void> {
+  if (!activeUser || activeUser.role === 'admin') {
+    throw new Error('Solo cuentas de producción pueden registrar entregas.');
+  }
+  const device = getOrCreateDeviceDescriptor();
+  const prog = memoryPrograms.find((p) => p.id === programId || p.clientId === programId);
+  const progClientId = prog?.clientId || prog?.id || programId;
+  const naturalKey = `${progClientId}__${date}`;
+  const idxMap = new Map<string, number>();
+  const existingIdx = memoryDeliveries.findIndex(
+    (d) =>
+      (d.programClientId === progClientId || d.programId === progClientId) && d.date === date
+  );
+  if (existingIdx >= 0) idxMap.set(naturalKey, existingIdx);
+
+  const built = buildDeliveryMutation(
+    programId,
+    date,
+    status,
+    note,
+    device.deviceId,
+    activeUser.id,
+    memoryDeliveries,
+    idxMap
+  );
+
+  if (built.existingIdx >= 0) {
+    memoryDeliveries = memoryDeliveries.map((d, i) =>
+      i === built.existingIdx ? built.nextRecord : d
+    );
+  } else {
+    memoryDeliveries = [...memoryDeliveries, built.nextRecord];
   }
 
-  scheduleFlush(450);
+  await persistMemoryAndMarkModified();
+  await upsertQueueEntry(built.queueEntry);
+  scheduleFlush();
 }
 
 export async function localBulkSetDeliveries(
@@ -559,18 +768,77 @@ export async function localBulkSetDeliveries(
   date: string,
   status: DeliveryStatus | null
 ): Promise<void> {
-  if (!activeUser || activeUser.role === 'admin') return;
+  if (!activeUser || activeUser.role === 'admin' || programIds.length === 0) return;
+  const device = getOrCreateDeviceDescriptor();
+  const nextList = [...memoryDeliveries];
+  const idxMap = new Map<string, number>();
+  nextList.forEach((d, i) => {
+    idxMap.set(`${d.programClientId || d.programId}__${d.date}`, i);
+  });
+
+  const queueEntries: Array<Omit<SyncQueueEntry, 'id' | 'attempts'>> = [];
   for (const pid of programIds) {
-    await localSetDeliveryStatus(pid, date, status);
+    const built = buildDeliveryMutation(
+      pid,
+      date,
+      status,
+      undefined,
+      device.deviceId,
+      activeUser.id,
+      nextList,
+      idxMap
+    );
+    if (built.existingIdx >= 0) {
+      nextList[built.existingIdx] = built.nextRecord;
+    } else {
+      const key = `${built.nextRecord.programClientId || built.nextRecord.programId}__${date}`;
+      idxMap.set(key, nextList.length);
+      nextList.push(built.nextRecord);
+    }
+    queueEntries.push(built.queueEntry);
   }
+
+  memoryDeliveries = nextList;
+  await persistMemoryAndMarkModified();
+  await upsertQueueEntriesBatch(queueEntries);
+  scheduleFlush();
 }
 
 export async function localClearAllDeliveries(): Promise<number> {
   if (!activeUser || activeUser.role === 'admin') return 0;
   const active = memoryDeliveries.filter((d) => !d.deletedAt);
+  if (active.length === 0) return 0;
+
+  const device = getOrCreateDeviceDescriptor();
+  const nextList = [...memoryDeliveries];
+  const idxMap = new Map<string, number>();
+  nextList.forEach((d, i) => {
+    idxMap.set(`${d.programClientId || d.programId}__${d.date}`, i);
+  });
+
+  const queueEntries: Array<Omit<SyncQueueEntry, 'id' | 'attempts'>> = [];
   for (const d of active) {
-    await localSetDeliveryStatus(d.programClientId || d.programId, d.date, null, '');
+    const pid = d.programClientId || d.programId;
+    const built = buildDeliveryMutation(
+      pid,
+      d.date,
+      null,
+      '',
+      device.deviceId,
+      activeUser.id,
+      nextList,
+      idxMap
+    );
+    if (built.existingIdx >= 0) {
+      nextList[built.existingIdx] = built.nextRecord;
+    }
+    queueEntries.push(built.queueEntry);
   }
+
+  memoryDeliveries = nextList;
+  await persistMemoryAndMarkModified();
+  await upsertQueueEntriesBatch(queueEntries);
+  scheduleFlush();
   return active.length;
 }
 
@@ -603,10 +871,10 @@ export async function localUpdateSettings(patch: Partial<WorkspaceUserSettings>)
     deviceId: device.deviceId,
   });
 
-  scheduleFlush(550);
+  scheduleFlush();
 }
 
-export async function flushSyncNow(): Promise<{
+export async function flushSyncNow(options?: { force?: boolean }): Promise<{
   ok: boolean;
   revoked?: boolean;
   error?: string;
@@ -620,12 +888,34 @@ export async function flushSyncNow(): Promise<{
     return { ok: false, error: 'Sin conexión a internet' };
   }
 
+  const pendingPreCount = await db.syncQueue.where('userId').equals(activeUser.id).count();
+  const elapsedMs = Date.now() - lastAttemptedFlushAt;
+
+  // Throttle passive empty pulls (e.g. frequent window focus/visibility) when queue is empty
+  if (!options?.force && pendingPreCount === 0 && elapsedMs < PASSIVE_PULL_COOLDOWN_MS) {
+    return { ok: true };
+  }
+
+  // Respect exponential backoff on background retries when previous flush failed
+  if (!options?.force && consecutiveFailures > 0) {
+    const backoffMs = Math.min(120_000, 10_000 * 2 ** (consecutiveFailures - 1));
+    if (elapsedMs < backoffMs) {
+      return { ok: false };
+    }
+  }
+
+  if (syncTimer) {
+    clearTimeout(syncTimer);
+    syncTimer = null;
+  }
+
   if (isFlushing) {
     rerunFlush = true;
     return { ok: true };
   }
 
   isFlushing = true;
+  lastAttemptedFlushAt = Date.now();
   const currentUser = activeUser;
   const device = getOrCreateDeviceDescriptor();
   let finalResult: { ok: boolean; revoked?: boolean; error?: string } = { ok: true };
@@ -689,17 +979,21 @@ export async function flushSyncNow(): Promise<{
         settings: settingsPayload,
       });
 
+      consecutiveFailures = 0;
+
       // Remove only queue items that weren't modified again while the request was in flight
       const stillPendingKeys = new Set<string>();
-      for (const item of pendingItems) {
-        if (!item.id) continue;
-        const fresh = await db.syncQueue.get(item.id);
-        if (fresh && fresh.updatedAt <= item.updatedAt) {
-          await db.syncQueue.delete(item.id);
-        } else if (fresh) {
-          stillPendingKeys.add(`${fresh.entityType}:${fresh.entityKey}`);
+      await db.transaction('rw', db.syncQueue, async () => {
+        for (const item of pendingItems) {
+          if (!item.id) continue;
+          const fresh = await db.syncQueue.get(item.id);
+          if (fresh && fresh.updatedAt <= item.updatedAt) {
+            await db.syncQueue.delete(item.id);
+          } else if (fresh) {
+            stillPendingKeys.add(`${fresh.entityType}:${fresh.entityKey}`);
+          }
         }
-      }
+      });
 
       // Merge pulled delta into memory without clobbering still-pending newer local edits
       const progMap = new Map<string, Program>();
@@ -771,7 +1065,12 @@ export async function flushSyncNow(): Promise<{
         lastError: null,
       });
 
-      if (res.appliedPrograms > 0 || res.appliedDeliveries > 0 || res.delta.programs.length > 0 || res.delta.deliveries.length > 0) {
+      if (
+        res.appliedPrograms > 0 ||
+        res.appliedDeliveries > 0 ||
+        res.delta.programs.length > 0 ||
+        res.delta.deliveries.length > 0
+      ) {
         scheduleAutoBackup(800);
       }
 
@@ -789,7 +1088,20 @@ export async function flushSyncNow(): Promise<{
       for (const listener of revokedListeners) listener();
       finalResult = { ok: false, revoked: true, error: cleanMsg };
     } else {
-      const pendingCount = await db.syncQueue.where('userId').equals(currentUser.id).count();
+      consecutiveFailures += 1;
+      const pendingItems = await db.syncQueue.where('userId').equals(currentUser.id).toArray();
+      await db.transaction('rw', db.syncQueue, async () => {
+        for (const item of pendingItems) {
+          if (item.id) {
+            await db.syncQueue.update(item.id, {
+              attempts: (item.attempts || 0) + 1,
+              lastError: cleanMsg,
+            });
+          }
+        }
+      });
+
+      const pendingCount = pendingItems.length;
       const prev = await getCachedWorkspace(currentUser.id);
       if (prev) {
         await saveCachedWorkspace({

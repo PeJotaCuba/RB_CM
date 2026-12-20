@@ -19,19 +19,34 @@ import type {
 const MAX_DOCX_BYTES = 15 * 1024 * 1024; // 15 MB safeguard
 const MAX_UNCOMPRESSED_XML_BYTES = 10 * 1024 * 1024; // Zip-bomb safeguard
 
-const MONTH_PATTERNS: Array<{ month: number; regex: RegExp }> = [
-  { month: 1, regex: /\b(?:enero|ene\.?)\b/i },
-  { month: 2, regex: /\b(?:febrero|feb\.?)\b/i },
-  { month: 3, regex: /\b(?:marzo|mar\.?)\b/i },
-  { month: 4, regex: /\b(?:abril|abr\.?)\b/i },
-  { month: 5, regex: /\b(?:mayo)\b/i },
-  { month: 6, regex: /\b(?:junio|jun\.?)\b/i },
-  { month: 7, regex: /\b(?:julio|jul\.?)\b/i },
-  { month: 8, regex: /\b(?:agosto|ago\.?)\b/i },
-  { month: 9, regex: /\b(?:septiembre|setiembre|sept\.?|sep\.?)\b/i },
-  { month: 10, regex: /\b(?:octubre|oct\.?)\b/i },
-  { month: 11, regex: /\b(?:noviembre|nov\.?)\b/i },
-  { month: 12, regex: /\b(?:diciembre|dic\.?)\b/i },
+const FULL_MONTH_PATTERNS: Array<{ month: number; regex: RegExp }> = [
+  { month: 1, regex: /\benero\b/i },
+  { month: 2, regex: /\bfebrero\b/i },
+  { month: 3, regex: /\bmarzo\b/i },
+  { month: 4, regex: /\babril\b/i },
+  { month: 5, regex: /\bmayo\b/i },
+  { month: 6, regex: /\bjunio\b/i },
+  { month: 7, regex: /\bjulio\b/i },
+  { month: 8, regex: /\bagosto\b/i },
+  { month: 9, regex: /\b(?:septiembre|setiembre)\b/i },
+  { month: 10, regex: /\boctubre\b/i },
+  { month: 11, regex: /\bnoviembre\b/i },
+  { month: 12, regex: /\bdiciembre\b/i },
+];
+
+const ABBREV_MONTH_PATTERNS: Array<{ month: number; regex: RegExp }> = [
+  { month: 1, regex: /\bene\.?\b/i },
+  { month: 2, regex: /\bfeb\.?\b/i },
+  { month: 3, regex: /\bmar\.?\b/i },
+  { month: 4, regex: /\babr\.?\b/i },
+  { month: 5, regex: /\bmay\.?\b/i },
+  { month: 6, regex: /\bjun\.?\b/i },
+  { month: 7, regex: /\bjul\.?\b/i },
+  { month: 8, regex: /\bago\.?\b/i },
+  { month: 9, regex: /\b(?:sept\.?|sep\.?)\b/i },
+  { month: 10, regex: /\boct\.?\b/i },
+  { month: 11, regex: /\bnov\.?\b/i },
+  { month: 12, regex: /\bdic\.?\b/i },
 ];
 
 const STATION_ALIASES: Array<{
@@ -119,6 +134,7 @@ interface LabelValueHints {
   monthCandidates: string[];
   yearCandidates: string[];
   periodLines: string[];
+  headerPeriodLines: string[];
 }
 
 function stripAccents(value: string): string {
@@ -164,6 +180,9 @@ function extractParagraphText(pEl: Element): string {
     if (node.nodeType !== Node.ELEMENT_NODE) return;
     const el = node as Element;
     const name = localName(el);
+    if (name === 'del' || name === 'moveFrom' || name === 'delText') {
+      return;
+    }
     if (name === 't') {
       parts.push(el.textContent || '');
       return;
@@ -381,16 +400,32 @@ function matchStationText(text: string): string | null {
   return direct || null;
 }
 
-function collectLabelValuesFromCells(texts: string[], hints: LabelValueHints): void {
+function isGeneratedTimestampLine(norm: string): boolean {
+  return /^(?:generado|documento\s+generado|emitido|impreso|creado|fecha\s+de\s+(?:generaci[oó]n|emisi[oó]n|impresi[oó]n)|actualizado)\b/.test(
+    norm
+  );
+}
+
+function collectLabelValuesFromCells(
+  texts: string[],
+  hints: LabelValueHints,
+  source: 'body' | 'header' = 'body'
+): void {
   const cleanCells = texts.map(cleanText).filter(Boolean);
   if (cleanCells.length === 0) return;
 
   const isKnownLabelOnly = (norm: string): boolean =>
-    /^(?:emisora|provincia|ano|year|mes|periodo|fecha)\s*:?\s*$/.test(norm);
+    /^(?:emisora|provincia|ano|year|mes|periodo|tipo\s+de\s+informe|cobertura|fecha)\s*:?\s*$/.test(
+      norm
+    );
 
   for (let i = 0; i < cleanCells.length; i += 1) {
     const raw = cleanCells[i];
     const norm = stripAccents(raw);
+
+    if (isGeneratedTimestampLine(norm)) {
+      continue;
+    }
 
     // Next non-empty cell when a label sits in its own cell (e.g. ["Provincia:", "GRANMA"])
     const nextCell = i + 1 < cleanCells.length ? cleanCells[i + 1] : '';
@@ -401,48 +436,71 @@ function collectLabelValuesFromCells(texts: string[], hints: LabelValueHints): v
       return !nextIsLabel ? cleanText(nextCell) : '';
     };
 
+    let matchedDirectLabel = false;
+
     const emMatch = raw.match(/^\s*emisora\b\s*(?:[:\-–|]\s*|\s*)(.*)$/i);
     if (emMatch) {
       const candidate = takeAdjacentOrInline(
-        (emMatch[1] || '').replace(/\b(provincia|mes|año|ano|periodo|fecha)\b.*$/i, '')
+        (emMatch[1] || '').replace(/\b(provincia|mes|año|ano|periodo|período|fecha)\b.*$/i, '')
       );
       if (candidate) hints.stationCandidates.push(candidate);
-      continue;
+      matchedDirectLabel = true;
     }
 
     const provMatch = raw.match(/^\s*provincia\b\s*(?:[:\-–|]\s*|\s*)(.*)$/i);
     if (provMatch) {
       const candidate = takeAdjacentOrInline(
-        (provMatch[1] || '').replace(/\b(emisora|mes|año|ano|periodo|fecha)\b.*$/i, '')
+        (provMatch[1] || '').replace(/\b(emisora|mes|año|ano|periodo|período|fecha)\b.*$/i, '')
       );
       if (candidate) hints.provinceCandidates.push(candidate);
-      continue;
+      matchedDirectLabel = true;
     }
 
     const yrMatch = raw.match(/^\s*(?:año|ano)\b\s*(?:[:\-–|]\s*|\s*)(.*)$/i);
     if (yrMatch) {
       const candidate = takeAdjacentOrInline(
-        (yrMatch[1] || '').replace(/\b(emisora|provincia|mes|periodo|fecha)\b.*$/i, '')
+        (yrMatch[1] || '').replace(/\b(emisora|provincia|mes|periodo|período|fecha)\b.*$/i, '')
       );
       if (candidate) hints.yearCandidates.push(candidate);
-      continue;
+      matchedDirectLabel = true;
     }
 
     const mesMatch = raw.match(/^\s*mes\b\s*(?:[:\-–|]\s*|\s*)(.*)$/i);
     if (mesMatch) {
       const candidate = takeAdjacentOrInline(
-        (mesMatch[1] || '').replace(/\b(emisora|provincia|año|ano|periodo|fecha)\b.*$/i, '')
+        (mesMatch[1] || '').replace(/\b(emisora|provincia|año|ano|periodo|período|fecha)\b.*$/i, '')
       );
-      if (candidate) hints.monthCandidates.push(candidate);
-      continue;
+      if (candidate) {
+        hints.monthCandidates.push(candidate);
+        if (/\b20\d{2}\b/.test(candidate)) {
+          hints.yearCandidates.push(candidate);
+        }
+      }
+      matchedDirectLabel = true;
     }
 
-    // Inline multi-label string check inside a single paragraph/cell (e.g. "Emisora RCM  Provincia: Granma")
-    const inlineEm = raw.match(/emisora\s*(?:[:\-–|]\s*|\s+)([^|;]+?)(?=\s*(?:provincia|año|ano|mes|periodo|fecha)\b|$)/i);
+    const periodoMatch = raw.match(/^\s*per[ií]odo\b\s*(?:[:\-–|]\s*|\s*)(.*)$/i);
+    if (periodoMatch) {
+      const candidate = takeAdjacentOrInline(
+        (periodoMatch[1] || '').replace(/\b(emisora|provincia|cobertura|tipo\s+de\s+informe)\b.*$/i, '')
+      );
+      if (candidate) {
+        hints.monthCandidates.push(candidate);
+        hints.yearCandidates.push(candidate);
+      }
+      matchedDirectLabel = true;
+    }
+
+    // Inline multi-label string check inside a single paragraph/cell (e.g. "Emisora RCM  Provincia: Granma" or "Mes: Marzo Año: 2026")
+    const inlineEm = raw.match(
+      /emisora\s*(?:[:\-–|]\s*|\s+)([^|;]+?)(?=\s*(?:provincia|año|ano|mes|periodo|período|fecha)\b|$)/i
+    );
     if (inlineEm && inlineEm[1]) {
       hints.stationCandidates.push(cleanText(inlineEm[1]));
     }
-    const inlineProv = raw.match(/provincia\s*(?:[:\-–|]\s*|\s+)([^|;]+?)(?=\s*(?:emisora|año|ano|mes|periodo|fecha)\b|$)/i);
+    const inlineProv = raw.match(
+      /provincia\s*(?:[:\-–|]\s*|\s+)([^|;]+?)(?=\s*(?:emisora|año|ano|mes|periodo|período|fecha)\b|$)/i
+    );
     if (inlineProv && inlineProv[1]) {
       hints.provinceCandidates.push(cleanText(inlineProv[1]));
     }
@@ -454,10 +512,20 @@ function collectLabelValuesFromCells(texts: string[], hints: LabelValueHints): v
     if (inlineMes && inlineMes[1]) {
       hints.monthCandidates.push(cleanText(inlineMes[1]));
     }
+    const inlinePer = raw.match(/\bper[ií]odo\s*(?:[:\-–|]\s*|\s+)([^|;]+?)(?=\s*(?:emisora|provincia|cobertura)\b|$)/i);
+    if (inlinePer && inlinePer[1]) {
+      const cleanedPer = cleanText(inlinePer[1]);
+      hints.monthCandidates.push(cleanedPer);
+      hints.yearCandidates.push(cleanedPer);
+    }
 
-    // Also preserve general text for formats like "JUNIO / 2026"
-    if (norm) {
-      hints.periodLines.push(raw);
+    // Preserve general text for formats like "JUNIO / 2026" (skip pure label cells)
+    if (!matchedDirectLabel && norm) {
+      if (source === 'header') {
+        hints.headerPeriodLines.push(raw);
+      } else {
+        hints.periodLines.push(raw);
+      }
     }
   }
 }
@@ -472,13 +540,19 @@ function detectStation(
     if (matched) return { official: matched, raw: candidate };
   }
 
-  // 2. General header/metadata lines (strict: full name, callsign, or unambiguous "Radio <name>")
+  // 2. General body header/metadata lines (strict: full name, callsign, or unambiguous "Radio <name>")
   for (const line of hints.periodLines) {
     const matched = matchStationText(line);
     if (matched) return { official: matched, raw: line };
   }
 
-  // 3. Fallback: filename full name, callsign, or standard abbreviation (e.g. RCM)
+  // 3. Word header XML lines
+  for (const line of hints.headerPeriodLines) {
+    const matched = matchStationText(line);
+    if (matched) return { official: matched, raw: line };
+  }
+
+  // 4. Fallback: filename full name, callsign, or standard abbreviation (e.g. RCM)
   const normFile = stripAccents(fileName.replace(/[_\-.]+/g, ' '));
   const byFileName = matchStationText(normFile);
   if (byFileName) return { official: byFileName, raw: fileName };
@@ -500,11 +574,18 @@ function detectProvince(hints: LabelValueHints): string | null {
   return null;
 }
 
-function parseMonthToken(text: string): number | null {
+function parseMonthToken(text: string, allowAbbrev = true): number | null {
   const norm = stripAccents(text);
-  for (const mp of MONTH_PATTERNS) {
+  for (const mp of FULL_MONTH_PATTERNS) {
     if (mp.regex.test(norm)) {
       return mp.month;
+    }
+  }
+  if (allowAbbrev) {
+    for (const mp of ABBREV_MONTH_PATTERNS) {
+      if (mp.regex.test(norm)) {
+        return mp.month;
+      }
     }
   }
   const numOnly = norm.match(/^\s*(0?[1-9]|1[0-2])\s*$/);
@@ -518,59 +599,86 @@ function parseYearToken(text: string): number | null {
   return null;
 }
 
+function extractMonthAndYearFromPool(
+  pool: string[],
+  current: { month: number | null; year: number | null },
+  allowAbbrev: boolean
+): void {
+  for (const text of pool) {
+    const norm = stripAccents(text);
+    if (current.month === null) {
+      const m = parseMonthToken(norm, allowAbbrev);
+      if (m !== null) current.month = m;
+    }
+    // Strip full dd/mm/yyyy dates so a generation date like 05/05/2026 isn't misread as mm/yyyy "05/2026"
+    const withoutFullDates = norm.replace(/\b\d{1,2}\s*[\/\-]\s*\d{1,2}\s*[\/\-]\s*20\d{2}\b/g, ' ');
+    if (current.month === null || current.year === null) {
+      const numMatch = withoutFullDates.match(/\b(0?[1-9]|1[0-2])\s*[\/\-]\s*(20\d{2})\b/);
+      if (numMatch) {
+        if (current.month === null) current.month = Number.parseInt(numMatch[1], 10);
+        if (current.year === null) current.year = Number.parseInt(numMatch[2], 10);
+      }
+    }
+    if (current.month === null || current.year === null) {
+      const isoMatch = withoutFullDates.match(/\b(20\d{2})\s*[\/\-]\s*(0?[1-9]|1[0-2])\b/);
+      if (isoMatch) {
+        if (current.year === null) current.year = Number.parseInt(isoMatch[1], 10);
+        if (current.month === null) current.month = Number.parseInt(isoMatch[2], 10);
+      }
+    }
+    if (current.year === null) {
+      const y = parseYearToken(norm);
+      if (y !== null) current.year = y;
+    }
+    if (current.month !== null && current.year !== null) break;
+  }
+}
+
 function detectMonthAndYear(
   hints: LabelValueHints,
   fileName: string
 ): { month: number | null; year: number | null } {
-  let month: number | null = null;
-  let year: number | null = null;
+  const result: { month: number | null; year: number | null } = { month: null, year: null };
 
-  // 1. Highest priority: explicit labeled "MES:" and "Año:" fields (April single-table format)
+  // 1. Highest priority: explicit labeled "MES:", "PERÍODO:", and "AÑO:" fields
   for (const mCand of hints.monthCandidates) {
-    const m = parseMonthToken(mCand);
+    const m = parseMonthToken(mCand, true);
     if (m !== null) {
-      month = m;
+      result.month = m;
       break;
     }
   }
   for (const yCand of hints.yearCandidates) {
     const y = parseYearToken(yCand);
     if (y !== null) {
-      year = y;
+      result.year = y;
       break;
     }
   }
 
-  // 2. General header/metadata lines (e.g. "JUNIO / 2026" in June separate-table format)
-  const searchPool = [...hints.periodLines, fileName.replace(/[_\-.]+/g, ' ')];
-  for (const text of searchPool) {
-    const norm = stripAccents(text);
-    if (month === null) {
-      const m = parseMonthToken(norm);
-      if (m !== null) month = m;
-    }
-    if (month === null || year === null) {
-      const numMatch = norm.match(/\b(0?[1-9]|1[0-2])\s*[\/\-]\s*(20\d{2})\b/);
-      if (numMatch) {
-        if (month === null) month = Number.parseInt(numMatch[1], 10);
-        if (year === null) year = Number.parseInt(numMatch[2], 10);
-      }
-    }
-    if (month === null || year === null) {
-      const isoMatch = norm.match(/\b(20\d{2})\s*[\/\-]\s*(0?[1-9]|1[0-2])\b/);
-      if (isoMatch) {
-        if (year === null) year = Number.parseInt(isoMatch[1], 10);
-        if (month === null) month = Number.parseInt(isoMatch[2], 10);
-      }
-    }
-    if (year === null) {
-      const y = parseYearToken(norm);
-      if (y !== null) year = y;
-    }
-    if (month !== null && year !== null) break;
+  // 2. Body metadata/title lines (prefer full month names before abbreviations)
+  if (result.month === null || result.year === null) {
+    extractMonthAndYearFromPool(hints.periodLines, result, false);
+  }
+  if (result.month === null || result.year === null) {
+    extractMonthAndYearFromPool(hints.periodLines, result, true);
   }
 
-  return { month, year };
+  // 3. Word header XML lines (lower priority than body)
+  if (result.month === null || result.year === null) {
+    extractMonthAndYearFromPool(hints.headerPeriodLines, result, false);
+  }
+  if (result.month === null || result.year === null) {
+    extractMonthAndYearFromPool(hints.headerPeriodLines, result, true);
+  }
+
+  // 4. Filename fallback (e.g. "Informe_Abril_2026.docx" or "2026-04_CMNL.docx")
+  if (result.month === null || result.year === null) {
+    const cleanFile = fileName.replace(/\.docx$/i, '').replace(/[_\-.]+/g, ' ');
+    extractMonthAndYearFromPool([cleanFile], result, true);
+  }
+
+  return result;
 }
 
 function classifySectionTitle(text: string): TableKind | null {
@@ -639,9 +747,12 @@ function isColumnHeaderRow(
   const hasInterpHeader = compacts.some((c) => c.includes('interpret'));
   const hasTituloHeader = compacts.some((c) => c.includes('titulo'));
   const hasGeneroHeader = compacts.some((c) => c.includes('genero'));
-  const hasFrecHeader = compacts.some((c) => c.startsWith('frec'));
-  const hasCantHeader = compacts.some((c) => c.startsWith('cant'));
-  const hasNacHeader = compacts.some((c) => c.startsWith('nac') || c.includes('pais'));
+  const normTexts = row.nonEmptyTexts.map(stripAccents);
+  const hasFrecHeader = compacts.some((c) => c.startsWith('frec')) || normTexts.some((t) => /\bfrec/.test(t));
+  const hasCantHeader = compacts.some((c) => c.startsWith('cant')) || normTexts.some((t) => /\bcant/.test(t));
+  const hasNacHeader =
+    compacts.some((c) => c.startsWith('nac') || c.includes('pais')) ||
+    normTexts.some((t) => /\bnac/.test(t) || t.includes('nacionalidad') || t.includes('pais'));
 
   // Strong header signatures
   if (!alreadyFound.has('zones') && hasZona && (hasObrasHeader || hasAutorHeader || hasInterpHeader || hasPct)) {
@@ -692,11 +803,52 @@ function isColumnHeaderRow(
   return null;
 }
 
+const SUBHEADER_TOKEN_REGEX =
+  /^(?:no|nro|num|#|cant|cantidad|%|porc|porciento|nac|nacionalidad|pais|nombre|titulo|obra|obras|autor|autores|interpret|interpretes|genero|generos|frec|frecuencia|total)$/;
+
+function isSubHeaderRow(row: LogicalRow): boolean {
+  if (row.nonEmptyTexts.length < 2) return false;
+  const firstNorm = stripAccents(row.nonEmptyTexts[0]);
+  if (/^\d+$/.test(firstNorm)) return false;
+  if (KNOWN_ZONE_MATCHERS.some((z) => z.regex.test(firstNorm))) return false;
+
+  return row.nonEmptyTexts.every((txt) => {
+    const comp = compactHeader(txt);
+    if (!comp) return true;
+    if (/\d/.test(comp)) return false;
+    return SUBHEADER_TOKEN_REGEX.test(comp);
+  });
+}
+
+function mergeTwoHeaderRows(parentRow: LogicalRow, childRow: LogicalRow): LogicalRow {
+  const mergedCells: LogicalCell[] = childRow.cells.map((childCell) => {
+    const parentCell = parentRow.cells.find(
+      (p) => Math.min(p.gridEnd, childCell.gridEnd) - Math.max(p.gridStart, childCell.gridStart) > 0
+    );
+    const combinedText = cleanText(
+      [parentCell?.text || '', childCell.text || ''].filter(Boolean).join(' ')
+    );
+    return {
+      text: combinedText,
+      span: childCell.span,
+      gridStart: childCell.gridStart,
+      gridEnd: childCell.gridEnd,
+    };
+  });
+
+  return {
+    cells: mergedCells,
+    totalGridCols: Math.max(parentRow.totalGridCols, childRow.totalGridCols),
+    nonEmptyTexts: mergedCells.map((c) => c.text).filter(Boolean),
+  };
+}
+
 /**
  * Splits a Word table into 0..5 logical report blocks AND extracts any leading metadata rows.
- * Handles BOTH:
+ * Handles:
  * - Single-table reports (April): metadata + all 5 blocks stacked with merged title rows.
  * - Separate-table reports (June): 1 table per block (or standalone metadata table).
+ * - Multi-row grouped headers (e.g. "Obras / Autores / Intérpretes" over "Cant. | %").
  */
 function splitTableIntoBlocks(
   rows: LogicalRow[],
@@ -729,6 +881,12 @@ function splitTableIntoBlocks(
     if (isMergedTitleRow(row)) {
       flushBlock();
       pendingTitle = row.nonEmptyTexts[0];
+      continue;
+    }
+
+    // Merge immediate 2nd-row grouped subheader (e.g. Cant. / % or Nombre / Nac) into active block header
+    if (currentBlock && currentBlock.dataRows.length === 0 && isSubHeaderRow(row)) {
+      currentBlock.headerRow = mergeTwoHeaderRows(currentBlock.headerRow, row);
       continue;
     }
 
@@ -858,6 +1016,20 @@ function normalizeZoneRows(
       colIndex.no = idx;
     } else if (ch.includes('zona')) {
       colIndex.zona = idx;
+    } else if (ch.includes('%') || ch.includes('porc')) {
+      if ((ch.includes('obra') || lastGroup === 'obras') && colIndex.porcientoObras === undefined) {
+        colIndex.porcientoObras = idx;
+      } else if (
+        (ch.includes('autor') || lastGroup === 'autores') &&
+        colIndex.porcientoAutores === undefined
+      ) {
+        colIndex.porcientoAutores = idx;
+      } else if (
+        (ch.includes('interpret') || lastGroup === 'interpretes') &&
+        colIndex.porcientoInterpretes === undefined
+      ) {
+        colIndex.porcientoInterpretes = idx;
+      }
     } else if (ch.includes('obra')) {
       colIndex.cantidadObras = idx;
       lastGroup = 'obras';
@@ -867,14 +1039,6 @@ function normalizeZoneRows(
     } else if (ch.includes('interpret')) {
       colIndex.cantidadInterpretes = idx;
       lastGroup = 'interpretes';
-    } else if (ch.includes('%') || ch.includes('porc')) {
-      if (lastGroup === 'obras' && colIndex.porcientoObras === undefined) {
-        colIndex.porcientoObras = idx;
-      } else if (lastGroup === 'autores' && colIndex.porcientoAutores === undefined) {
-        colIndex.porcientoAutores = idx;
-      } else if (lastGroup === 'interpretes' && colIndex.porcientoInterpretes === undefined) {
-        colIndex.porcientoInterpretes = idx;
-      }
     }
   });
 
@@ -968,19 +1132,21 @@ function normalizeTopWorks(
 
   headerCells.forEach((cell, idx) => {
     const ch = compactHeader(cell.text);
+    const rawNorm = stripAccents(cell.text);
     if (!ch) return;
     if (ch === 'no' || ch === 'nro' || ch === '#' || ch === 'n°' || ch === 'num') {
       colIndex.no = idx;
-    } else if (ch.includes('titulo') || (ch.includes('obra') && !ch.includes('frec'))) {
-      colIndex.titulo = idx;
-    } else if (ch.includes('interpret')) {
-      colIndex.interprete = idx;
-      lastEntity = 'interprete';
-    } else if (ch.includes('autor')) {
-      colIndex.autor = idx;
-      lastEntity = 'autor';
-    } else if (ch.startsWith('nac') || ch.includes('pais')) {
-      if (lastEntity === 'interprete' && colIndex.nacInterprete === undefined) {
+    } else if (
+      ch.startsWith('nac') ||
+      /\bnac/.test(rawNorm) ||
+      ch.includes('nacionalidad') ||
+      ch.includes('pais')
+    ) {
+      if (ch.includes('interpret') && colIndex.nacInterprete === undefined) {
+        colIndex.nacInterprete = idx;
+      } else if (ch.includes('autor') && colIndex.nacAutor === undefined) {
+        colIndex.nacAutor = idx;
+      } else if (lastEntity === 'interprete' && colIndex.nacInterprete === undefined) {
         colIndex.nacInterprete = idx;
       } else if (lastEntity === 'autor' && colIndex.nacAutor === undefined) {
         colIndex.nacAutor = idx;
@@ -989,7 +1155,18 @@ function normalizeTopWorks(
       } else if (colIndex.nacAutor === undefined) {
         colIndex.nacAutor = idx;
       }
-    } else if (ch.startsWith('frec')) {
+    } else if (
+      ch.includes('titulo') ||
+      (ch.includes('obra') && !ch.startsWith('frec') && !/\bfrec/.test(rawNorm))
+    ) {
+      colIndex.titulo = idx;
+    } else if (ch.includes('interpret')) {
+      colIndex.interprete = idx;
+      lastEntity = 'interprete';
+    } else if (ch.includes('autor')) {
+      colIndex.autor = idx;
+      lastEntity = 'autor';
+    } else if (ch.startsWith('frec') || /\bfrec/.test(rawNorm)) {
       colIndex.frecuencia = idx;
     }
   });
@@ -1120,20 +1297,26 @@ function normalizeFiveColRanking<T extends 'topAuthors' | 'topInterpreters' | 't
 
   headerCells.forEach((cell, idx) => {
     const ch = compactHeader(cell.text);
+    const rawNorm = stripAccents(cell.text);
     if (!ch) return;
     if (ch === 'no' || ch === 'nro' || ch === '#' || ch === 'n°' || ch === 'num') {
       colIndex.no = idx;
+    } else if (
+      ch.startsWith('nac') ||
+      /\bnac/.test(rawNorm) ||
+      ch.includes('nacionalidad') ||
+      ch.includes('pais')
+    ) {
+      colIndex.nac = idx;
     } else if (
       (section === 'topAuthors' && ch.includes('autor')) ||
       (section === 'topInterpreters' && ch.includes('interpret')) ||
       (section === 'topGenres' && ch.includes('genero'))
     ) {
       colIndex.name = idx;
-    } else if (ch.startsWith('nac') || ch.includes('pais')) {
-      colIndex.nac = idx;
-    } else if (ch.startsWith('cant')) {
+    } else if (ch.startsWith('cant') || /\bcant/.test(rawNorm)) {
       colIndex.cantidad = idx;
-    } else if (ch.startsWith('frec')) {
+    } else if (ch.startsWith('frec') || /\bfrec/.test(rawNorm)) {
       colIndex.frecuencia = idx;
     }
   });
@@ -1259,6 +1442,7 @@ export async function parseGeneralStatsDocx(file: File): Promise<ParsedGeneralSt
     monthCandidates: [],
     yearCandidates: [],
     periodLines: [],
+    headerPeriodLines: [],
   };
 
   // Collect header XML paragraphs (for station/province/month/year detection only)
@@ -1274,7 +1458,7 @@ export async function parseGeneralStatsDocx(file: File): Promise<ParsedGeneralSt
         for (let i = 0; i < paras.length; i += 1) {
           if (localName(paras[i]) === 'p') {
             const t = extractParagraphText(paras[i]);
-            if (t) collectLabelValuesFromCells([t], hints);
+            if (t) collectLabelValuesFromCells([t], hints, 'header');
           }
         }
       }
@@ -1304,9 +1488,22 @@ export async function parseGeneralStatsDocx(file: File): Promise<ParsedGeneralSt
   const recentParagraphs: string[] = [];
   let ignoredTextBlocks = 0;
 
-  const bodyChildren = Array.from(bodyEl.childNodes).filter(
-    (n) => n.nodeType === Node.ELEMENT_NODE
-  ) as Element[];
+  // Flatten paragraphs/tables even when wrapped inside Word Content Controls (<w:sdt>/<w:sdtContent>)
+  const bodyChildren: Element[] = [];
+  const collectBodyFlowElements = (container: Element) => {
+    for (let i = 0; i < container.childNodes.length; i += 1) {
+      const node = container.childNodes[i];
+      if (node.nodeType !== Node.ELEMENT_NODE) continue;
+      const el = node as Element;
+      const tag = localName(el);
+      if (tag === 'p' || tag === 'tbl') {
+        bodyChildren.push(el);
+      } else if (tag === 'sdt' || tag === 'sdtContent') {
+        collectBodyFlowElements(el);
+      }
+    }
+  };
+  collectBodyFlowElements(bodyEl);
 
   for (const el of bodyChildren) {
     const tag = localName(el);

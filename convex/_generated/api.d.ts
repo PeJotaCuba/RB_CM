@@ -13,7 +13,7 @@ import type * as auth from "../auth.js";
 import type * as estadisticas from "../estadisticas.js";
 import type * as lib_analytics from "../lib/analytics.js";
 import type * as lib_auth from "../lib/auth.js";
-import type * as lib_catalogSeed from "../lib/catalogSeed.js";
+import type * as lib_bayamoConflicts from "../lib/bayamoConflicts.js";
 import type * as lib_stations from "../lib/stations.js";
 import type * as producciones from "../producciones.js";
 import type * as sync from "../sync.js";
@@ -31,7 +31,7 @@ declare const fullApi: ApiFromModules<{
   estadisticas: typeof estadisticas;
   "lib/analytics": typeof lib_analytics;
   "lib/auth": typeof lib_auth;
-  "lib/catalogSeed": typeof lib_catalogSeed;
+  "lib/bayamoConflicts": typeof lib_bayamoConflicts;
   "lib/stations": typeof lib_stations;
   producciones: typeof producciones;
   sync: typeof sync;

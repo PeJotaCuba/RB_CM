@@ -1,5 +1,5 @@
 import { ConvexError, v } from 'convex/values';
-import type { Id } from './_generated/dataModel';
+import type { Doc, Id } from './_generated/dataModel';
 import { internalMutation, mutation } from './_generated/server';
 import {
   DEFAULT_USER_PERMISSIONS,
@@ -87,11 +87,7 @@ export const syncBatch = mutation({
       let appliedDeliveries = 0;
       let skippedByNewerRemote = 0;
       let settingsUpdated = false;
-      const programClientToDocId = new Map<string, Id<'programs'>>();
-      const programClientToCode = new Map<string, string>();
       const detailEvents: Array<{ action: string; details: string }> = [];
-      const MAX_DETAILED_EVENTS = 12;
-
       const formatStatusEs = (status: string): string => {
         if (status === 'delivered') return 'Entregada';
         if (status === 'pending') return 'Pendiente';
@@ -99,22 +95,63 @@ export const syncBatch = mutation({
         return status;
       };
 
-      // Preload existing programs for this user so we can map shared clientIds accurately
-      const existingPrograms = await ctx.db
-        .query('programs')
-        .withIndex('by_userId', (q) => q.eq('userId', user._id))
-        .collect();
+      const since = args.lastPulledAt || '';
+      const isInitialPull = !since;
+      const isSmallPush = args.programs.length <= 20 && args.deliveries.length <= 25;
+      const MAX_DETAILED_EVENTS = 3;
 
-      const existingProgByClientId = new Map<string, (typeof existingPrograms)[number]>();
-      for (const ep of existingPrograms) {
-        let cid = ep.clientId;
-        if (!cid) {
-          cid = `legacy-${ep._id}`;
-          await ctx.db.patch(ep._id, { clientId: cid });
+      const programClientToDocId = new Map<string, Id<'programs'>>();
+      const programClientToCode = new Map<string, string>();
+      const existingProgByClientId = new Map<string, Doc<'programs'>>();
+      let allProgramsCache: Doc<'programs'>[] = [];
+      let allProgramsLoaded = false;
+
+      const ensureAllProgramsLoaded = async (): Promise<Doc<'programs'>[]> => {
+        if (allProgramsLoaded) return allProgramsCache;
+        const rows = await ctx.db
+          .query('programs')
+          .withIndex('by_user_order', (q) => q.eq('userId', user._id))
+          .collect();
+        for (const ep of rows) {
+          let cid = ep.clientId;
+          if (!cid) {
+            cid = `legacy-${ep._id}`;
+            await ctx.db.patch(ep._id, { clientId: cid });
+          }
+          existingProgByClientId.set(cid, { ...ep, clientId: cid });
+          programClientToDocId.set(cid, ep._id);
+          programClientToCode.set(cid, ep.code || cid.slice(0, 8));
         }
-        existingProgByClientId.set(cid, { ...ep, clientId: cid });
-        programClientToDocId.set(cid, ep._id);
-        programClientToCode.set(cid, ep.code || cid.slice(0, 8));
+        allProgramsCache = rows;
+        allProgramsLoaded = true;
+        return rows;
+      };
+
+      const findProgramByClientId = async (cid: string): Promise<Doc<'programs'> | undefined> => {
+        const cached = existingProgByClientId.get(cid);
+        if (cached) return cached;
+        if (allProgramsLoaded) return undefined;
+
+        const direct = await ctx.db
+          .query('programs')
+          .withIndex('by_user_clientId', (q) => q.eq('userId', user._id).eq('clientId', cid))
+          .first();
+        if (direct) {
+          existingProgByClientId.set(cid, direct);
+          programClientToDocId.set(cid, direct._id);
+          programClientToCode.set(cid, direct.code || cid.slice(0, 8));
+          return direct;
+        }
+        if (cid.startsWith('legacy-')) {
+          await ensureAllProgramsLoaded();
+          return existingProgByClientId.get(cid);
+        }
+        return undefined;
+      };
+
+      // Only preload all programs on initial pull or large batches
+      if (isInitialPull || !isSmallPush) {
+        await ensureAllProgramsLoaded();
       }
 
       // 1. Push programs (if role has manageCatalog permission)
@@ -122,7 +159,7 @@ export const syncBatch = mutation({
         for (const incoming of args.programs) {
           const cid = incoming.clientId.trim();
           if (!cid) continue;
-          const existing = existingProgByClientId.get(cid);
+          const existing = await findProgramByClientId(cid);
 
           if (!existing) {
             const newId = await ctx.db.insert('programs', {
@@ -219,34 +256,64 @@ export const syncBatch = mutation({
 
       // 2. Push deliveries (if role has registerDeliveries permission)
       if (args.deliveries.length > 0 && permissions.registerDeliveries) {
-        const existingDeliveries = await ctx.db
-          .query('deliveries')
-          .withIndex('by_userId', (q) => q.eq('userId', user._id))
-          .collect();
-
-        const existingDelByKey = new Map<string, (typeof existingDeliveries)[number]>();
-        for (const ed of existingDeliveries) {
-          let progCid = ed.programClientId;
-          if (!progCid) {
-            const matchedProg = existingPrograms.find((p) => p._id === ed.programId);
-            progCid = matchedProg?.clientId || `legacy-${ed.programId}`;
-            await ctx.db.patch(ed._id, {
+        let existingDelByKey: Map<string, Doc<'deliveries'>> | null = null;
+        if (!isSmallPush) {
+          const allPrograms = await ensureAllProgramsLoaded();
+          const allDeliveries = await ctx.db
+            .query('deliveries')
+            .withIndex('by_userId', (q) => q.eq('userId', user._id))
+            .collect();
+          existingDelByKey = new Map<string, Doc<'deliveries'>>();
+          for (const ed of allDeliveries) {
+            let progCid = ed.programClientId;
+            if (!progCid) {
+              const matchedProg = allPrograms.find((p) => p._id === ed.programId);
+              progCid = matchedProg?.clientId || `legacy-${ed.programId}`;
+              await ctx.db.patch(ed._id, {
+                programClientId: progCid,
+                clientId: ed.clientId || `${progCid}__${ed.date}`,
+              });
+            }
+            existingDelByKey.set(`${progCid}__${ed.date}`, {
+              ...ed,
               programClientId: progCid,
               clientId: ed.clientId || `${progCid}__${ed.date}`,
             });
           }
-          existingDelByKey.set(`${progCid}__${ed.date}`, {
-            ...ed,
-            programClientId: progCid,
-            clientId: ed.clientId || `${progCid}__${ed.date}`,
-          });
         }
 
         for (const incoming of args.deliveries) {
+          if (!programClientToDocId.has(incoming.programClientId)) {
+            await findProgramByClientId(incoming.programClientId);
+          }
           const progDocId = programClientToDocId.get(incoming.programClientId);
           if (!progDocId) continue;
+
           const naturalKey = `${incoming.programClientId}__${incoming.date}`;
-          const existing = existingDelByKey.get(naturalKey);
+          let existing: Doc<'deliveries'> | null | undefined = existingDelByKey?.get(naturalKey);
+
+          if (!existingDelByKey) {
+            existing = await ctx.db
+              .query('deliveries')
+              .withIndex('by_user_progClient_date', (q) =>
+                q
+                  .eq('userId', user._id)
+                  .eq('programClientId', incoming.programClientId)
+                  .eq('date', incoming.date)
+              )
+              .first();
+            if (!existing) {
+              existing = await ctx.db
+                .query('deliveries')
+                .withIndex('by_user_program_date', (q) =>
+                  q
+                    .eq('userId', user._id)
+                    .eq('programId', progDocId)
+                    .eq('date', incoming.date)
+                )
+                .first();
+            }
+          }
 
           const progCode = programClientToCode.get(incoming.programClientId) || 'PRG';
           if (!existing) {
@@ -276,6 +343,7 @@ export const syncBatch = mutation({
             const incomingUpdated = incoming.updatedAt || '';
             if (incomingUpdated > remoteUpdated) {
               await ctx.db.patch(existing._id, {
+                clientId: existing.clientId || naturalKey,
                 programId: progDocId,
                 programClientId: incoming.programClientId,
                 status: incoming.status,
@@ -360,17 +428,27 @@ export const syncBatch = mutation({
         }
       }
 
-      // 4. Pull canonical state updated after lastPulledAt (or all on first sync)
-      const since = args.lastPulledAt || '';
-      const [allPrograms, allDeliveries, freshSettings] = await Promise.all([
-        ctx.db
-          .query('programs')
-          .withIndex('by_user_order', (q) => q.eq('userId', user._id))
-          .collect(),
-        ctx.db
-          .query('deliveries')
-          .withIndex('by_userId', (q) => q.eq('userId', user._id))
-          .collect(),
+      // 4. Incremental pull using by_user_updatedAt when since is provided
+      const [pullProgramsRaw, pullDeliveriesRaw, freshSettings] = await Promise.all([
+        since
+          ? ctx.db
+              .query('programs')
+              .withIndex('by_user_updatedAt', (q) =>
+                q.eq('userId', user._id).gt('updatedAt', since)
+              )
+              .collect()
+          : ensureAllProgramsLoaded(),
+        since
+          ? ctx.db
+              .query('deliveries')
+              .withIndex('by_user_updatedAt', (q) =>
+                q.eq('userId', user._id).gt('updatedAt', since)
+              )
+              .collect()
+          : ctx.db
+              .query('deliveries')
+              .withIndex('by_userId', (q) => q.eq('userId', user._id))
+              .collect(),
         ctx.db
           .query('userSettings')
           .withIndex('by_userId', (q) => q.eq('userId', user._id))
@@ -378,53 +456,79 @@ export const syncBatch = mutation({
       ]);
 
       const progIdToClientId = new Map<string, string>();
-      const pulledPrograms = [];
-      for (const p of allPrograms) {
-        const cid = p.clientId || `legacy-${p._id}`;
-        progIdToClientId.set(p._id, cid);
-        if (!since || (p.updatedAt || '') > since) {
-          pulledPrograms.push({
-            id: cid,
-            clientId: cid,
-            code: p.code,
-            name: p.name,
-            frequencyType: p.frequencyType,
-            daysOfWeek: p.daysOfWeek,
-            isSpecial: p.isSpecial,
-            scheduleTime: p.scheduleTime || '',
-            responsible: p.responsible || '',
-            notes: p.notes || '',
-            active: p.active,
-            orderIndex: p.orderIndex,
-            deletedAt: p.deletedAt,
-            createdAt: p.createdAt,
-            updatedAt: p.updatedAt,
-          });
+      if (allProgramsLoaded) {
+        for (const p of allProgramsCache) {
+          progIdToClientId.set(p._id, p.clientId || `legacy-${p._id}`);
         }
       }
+      for (const p of pullProgramsRaw) {
+        progIdToClientId.set(p._id, p.clientId || `legacy-${p._id}`);
+      }
+
+      const pulledPrograms = pullProgramsRaw.map((p) => {
+        const cid = p.clientId || `legacy-${p._id}`;
+        return {
+          id: cid,
+          clientId: cid,
+          code: p.code,
+          name: p.name,
+          frequencyType: p.frequencyType,
+          daysOfWeek: p.daysOfWeek,
+          isSpecial: p.isSpecial,
+          scheduleTime: p.scheduleTime || '',
+          responsible: p.responsible || '',
+          notes: p.notes || '',
+          active: p.active,
+          orderIndex: p.orderIndex,
+          deletedAt: p.deletedAt,
+          createdAt: p.createdAt,
+          updatedAt: p.updatedAt,
+        };
+      });
 
       const pulledDeliveries = [];
-      for (const d of allDeliveries) {
-        const progCid = d.programClientId || progIdToClientId.get(d.programId) || '';
+      for (const d of pullDeliveriesRaw) {
+        let progCid = d.programClientId || progIdToClientId.get(d.programId) || '';
+        if (!progCid) {
+          const fallbackProg = await ctx.db.get(d.programId);
+          if (fallbackProg) {
+            progCid = fallbackProg.clientId || `legacy-${fallbackProg._id}`;
+            progIdToClientId.set(fallbackProg._id, progCid);
+          }
+        }
         if (!progCid) continue;
         const cid = d.clientId || `${progCid}__${d.date}`;
-        if (!since || (d.updatedAt || '') > since) {
-          pulledDeliveries.push({
-            id: cid,
-            clientId: cid,
-            programId: progCid,
-            programClientId: progCid,
-            date: d.date,
-            status: d.status,
-            note: d.note || '',
-            deletedAt: d.deletedAt,
-            updatedAt: d.updatedAt,
-          });
-        }
+        pulledDeliveries.push({
+          id: cid,
+          clientId: cid,
+          programId: progCid,
+          programClientId: progCid,
+          date: d.date,
+          status: d.status,
+          note: d.note || '',
+          deletedAt: d.deletedAt,
+          updatedAt: d.updatedAt,
+        });
       }
 
-      // 5. Update device telemetry (NO production titles or contents stored here!)
-      if (device) {
+      // 5. Update device telemetry only when something synced OR >= 10 min since lastSeenAt
+      const hasAnySyncTraffic =
+        appliedPrograms > 0 ||
+        appliedDeliveries > 0 ||
+        settingsUpdated ||
+        pulledPrograms.length > 0 ||
+        pulledDeliveries.length > 0;
+      const lastSeenMs = device?.lastSeenAt ? Date.parse(device.lastSeenAt) : 0;
+      const TEN_MINUTES_MS = 10 * 60 * 1000;
+      const shouldPatchDevice =
+        Boolean(device) &&
+        (hasAnySyncTraffic ||
+          device!.lastSyncStatus !== 'ok' ||
+          (device!.pendingChangesCount ?? 0) > 0 ||
+          !Number.isFinite(lastSeenMs) ||
+          Date.now() - lastSeenMs >= TEN_MINUTES_MS);
+
+      if (device && shouldPatchDevice) {
         await ctx.db.patch(device._id, {
           lastSeenAt: now,
           lastSyncAt: now,

@@ -41,7 +41,6 @@ interface UserFormState {
   role: UserRole;
   isSpecialist: boolean;
   password: string;
-  seedDefaultCatalog: boolean;
 }
 
 const EMPTY_FORM: UserFormState = {
@@ -53,7 +52,6 @@ const EMPTY_FORM: UserFormState = {
   role: 'user',
   isSpecialist: false,
   password: '',
-  seedDefaultCatalog: false,
 };
 
 function extractConvexErrorMessage(err: unknown, fallback: string): string {
@@ -144,7 +142,6 @@ export const UsersAdminView: React.FC = () => {
         role: 'admin',
         isSpecialist: false,
         stationName: 'SRG Música',
-        seedDefaultCatalog: false,
       }));
       return;
     }
@@ -193,7 +190,6 @@ export const UsersAdminView: React.FC = () => {
       role: u.role,
       isSpecialist: u.role === 'admin' ? false : Boolean(u.isSpecialist),
       password: '',
-      seedDefaultCatalog: false,
     });
     setModalOpen(true);
   };
@@ -243,15 +239,12 @@ export const UsersAdminView: React.FC = () => {
           role: form.role,
           isSpecialist: form.role === 'admin' ? false : form.isSpecialist,
           password: form.password.trim(),
-          seedDefaultCatalog: form.role === 'user' ? form.seedDefaultCatalog : false,
         });
         showToast({
           title: 'Usuario creado',
           description:
             form.role === 'admin'
               ? `Cuenta administradora "${form.username.trim()}" creada correctamente.`
-              : form.seedDefaultCatalog
-              ? `Cuenta "${form.username.trim()}" lista en ${stationToSave} con el catálogo base.`
               : `Cuenta "${form.username.trim()}" lista en ${stationToSave}.`,
           variant: 'success',
         });
@@ -818,38 +811,20 @@ export const UsersAdminView: React.FC = () => {
               )}
 
               {!form.id && (
-                <>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#153057] mb-1">
-                      Contraseña / PIN inicial *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      minLength={4}
-                      value={form.password}
-                      onChange={(e) => setForm((prev) => ({ ...prev, password: e.target.value }))}
-                      placeholder="Mínimo 4 caracteres o dígitos"
-                      className={fieldClassName}
-                    />
-                  </div>
-                  {form.role === 'user' && (
-                    <label className="flex items-start gap-2.5 rounded-lg border border-[#DCE4EF] bg-[#F7FAFE] p-3 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={form.seedDefaultCatalog}
-                        onChange={(e) =>
-                          setForm((prev) => ({ ...prev, seedDefaultCatalog: e.target.checked }))
-                        }
-                        className="mt-0.5 rounded border-[#B7C7DF]"
-                      />
-                      <span className="text-xs text-[#314A6E] leading-relaxed">
-                        <strong>Cargar catálogo de ejemplo (29 programas).</strong> Si lo dejas
-                        desmarcado, el usuario empezará vacío para cargar los programas de su emisora.
-                      </span>
-                    </label>
-                  )}
-                </>
+                <div>
+                  <label className="block text-xs font-semibold text-[#153057] mb-1">
+                    Contraseña / PIN inicial *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={4}
+                    value={form.password}
+                    onChange={(e) => setForm((prev) => ({ ...prev, password: e.target.value }))}
+                    placeholder="Mínimo 4 caracteres o dígitos"
+                    className={fieldClassName}
+                  />
+                </div>
               )}
 
               <div className="flex justify-end gap-2 pt-2">

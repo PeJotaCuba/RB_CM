@@ -27,6 +27,11 @@ import {
   resolveValidationScopeKey,
   saveValidationConfigOfflineFirst,
 } from '../services/validationConfigStore';
+import {
+  isRadioBayamoEligible,
+  pullRemoteBayamoConflicts,
+} from '../services/bayamoConflictStore';
+import { BayamoConflictsBanner } from './BayamoConflictsBanner';
 
 interface ValidationDataViewProps {
   workspaceMode: 'user' | 'specialist';
@@ -115,11 +120,14 @@ export const ValidationDataView: React.FC<ValidationDataViewProps> = ({
         const mapSynced: Record<string, CachedValidationConfig> = {};
         for (const row of synced) mapSynced[row.scopeKey] = row;
         setConfigs(mapSynced);
+        if (isRadioBayamoEligible(user?.stationName, Boolean(user?.isSpecialist))) {
+          await pullRemoteBayamoConflicts(sessionToken, false);
+        }
       }
     } finally {
       setLoading(false);
     }
-  }, [sessionToken, isOfflineSession]);
+  }, [sessionToken, isOfflineSession, user?.stationName, user?.isSpecialist]);
 
   useEffect(() => {
     void loadConfigs();
@@ -130,12 +138,22 @@ export const ValidationDataView: React.FC<ValidationDataViewProps> = ({
     const onOnline = () => {
       if (!isOfflineSession && navigator.onLine) {
         void flushValidationConfigSyncQueue(sessionToken).then((res) => {
-          if (res.synced > 0) void loadConfigs();
+          if (res.synced > 0 || res.conflictsDetected > 0) void loadConfigs();
         });
       }
     };
+    const onStatsSynced = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ source?: string }>).detail;
+      if (!detail?.source || detail.source === 'validation') {
+        void loadConfigs();
+      }
+    };
     window.addEventListener('online', onOnline);
-    return () => window.removeEventListener('online', onOnline);
+    window.addEventListener('srg:stats-synced', onStatsSynced);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('srg:stats-synced', onStatsSynced);
+    };
   }, [sessionToken, isOfflineSession, loadConfigs]);
 
   // Populate form when active scope or loaded configs change
@@ -179,14 +197,23 @@ export const ValidationDataView: React.FC<ValidationDataViewProps> = ({
         [res.config.scopeKey]: res.config,
       }));
 
-      showToast({
-        title:
-          res.syncStatus === 'synced'
-            ? 'Datos de validación guardados'
-            : 'Guardado localmente (pendiente de sinc.)',
-        description: `Firmas actualizadas para ${activeScope.scopeLabel}.`,
-        variant: res.syncStatus === 'error' ? 'error' : 'success',
-      });
+      if (res.conflictsDetected && res.conflictsDetected > 0) {
+        showToast({
+          title: 'Hay un conflicto: el Especialista ya actualizó este dato',
+          description:
+            'Se mantuvo el valor oficial del Especialista. Tu cambio quedó como propuesta para solicitar resolución.',
+          variant: 'info',
+        });
+      } else {
+        showToast({
+          title:
+            res.syncStatus === 'synced'
+              ? 'Datos de validación guardados'
+              : 'Guardado localmente (pendiente de sinc.)',
+          description: `Firmas actualizadas para ${activeScope.scopeLabel}.`,
+          variant: res.syncStatus === 'error' ? 'error' : 'success',
+        });
+      }
     } catch (err) {
       showToast({
         title: 'No se pudo guardar',
@@ -263,6 +290,13 @@ export const ValidationDataView: React.FC<ValidationDataViewProps> = ({
           </div>
         </SurfaceCard>
       )}
+
+      <BayamoConflictsBanner
+        workspaceMode={workspaceMode}
+        entityType="validation_config"
+        entityKey={activeScope.scopeKey}
+        onResolved={() => void loadConfigs()}
+      />
 
       {/* Main Form */}
       <SurfaceCard className="p-5 sm:p-6">

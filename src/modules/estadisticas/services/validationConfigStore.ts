@@ -3,6 +3,7 @@ import { resolveOfficialStation } from '../../../../convex/lib/stations';
 import { db, type CachedValidationConfig } from '../../../core/db/database';
 import { convexClient } from '../../../core/services/convexClient';
 import { saveToScopedDirectorySilent } from '../../../core/services/scopedFolderService';
+import { pullRemoteBayamoConflicts } from './bayamoConflictStore';
 import { toStationKey } from './generalStatsStore';
 
 export const PROVINCIAL_SCOPE_KEY = 'provincial_granma';
@@ -91,13 +92,17 @@ function extractConvexErrorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
-let flushValidationPromise: Promise<{ synced: number; failed: number }> | null = null;
+let flushValidationPromise: Promise<{
+  synced: number;
+  failed: number;
+  conflictsDetected: number;
+}> | null = null;
 
 export async function flushValidationConfigSyncQueue(
   sessionToken: string
-): Promise<{ synced: number; failed: number }> {
+): Promise<{ synced: number; failed: number; conflictsDetected: number }> {
   if (!sessionToken || !convexClient || !navigator.onLine) {
-    return { synced: 0, failed: 0 };
+    return { synced: 0, failed: 0, conflictsDetected: 0 };
   }
   if (flushValidationPromise) return flushValidationPromise;
 
@@ -105,10 +110,11 @@ export async function flushValidationConfigSyncQueue(
     const pending = await db.statsValidationConfigs
       .filter((row) => row.syncStatus !== 'synced')
       .toArray();
-    if (pending.length === 0) return { synced: 0, failed: 0 };
+    if (pending.length === 0) return { synced: 0, failed: 0, conflictsDetected: 0 };
 
     let synced = 0;
     let failed = 0;
+    let conflictsDetected = 0;
 
     for (const item of pending) {
       try {
@@ -116,12 +122,19 @@ export async function flushValidationConfigSyncQueue(
           sessionToken,
           scopeKey: item.scopeKey,
           scopeLabel: item.scopeLabel,
+          mode: item.pendingMode,
           specialistName: item.specialistName,
           specialistRole: item.specialistRole,
           programmingChiefName: item.programmingChiefName,
           programmingChiefRole: item.programmingChiefRole,
           clientUpdatedAt: item.updatedAt,
+          baseUpdatedAt: item.baseUpdatedAt,
+          baseSnapshotJson: item.baseSnapshotJson,
         });
+
+        const itemConflicts = res.conflictsDetected ?? 0;
+        conflictsDetected += itemConflicts;
+
         await db.statsValidationConfigs.put({
           scopeKey: res.scopeKey,
           scopeLabel: res.scopeLabel,
@@ -147,7 +160,19 @@ export async function flushValidationConfigSyncQueue(
       }
     }
 
-    return { synced, failed };
+    if (conflictsDetected > 0) {
+      await pullRemoteBayamoConflicts(sessionToken, false).catch(() => undefined);
+    }
+
+    if ((synced > 0 || conflictsDetected > 0) && typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('srg:stats-synced', {
+          detail: { synced, conflictsDetected, source: 'validation' },
+        })
+      );
+    }
+
+    return { synced, failed, conflictsDetected };
   })();
 
   try {
@@ -210,10 +235,25 @@ export async function saveValidationConfigOfflineFirst(params: {
   config: CachedValidationConfig;
   syncStatus: 'synced' | 'pending' | 'error';
   syncError?: string | null;
+  conflictsDetected?: number;
 }> {
   const now = new Date().toISOString();
   const isProvincial = params.scopeKey === PROVINCIAL_SCOPE_KEY;
   const resolved = resolveValidationScopeKey(params.scopeLabel, isProvincial);
+  const existing = await db.statsValidationConfigs.get(resolved.scopeKey);
+
+  // Preserve original synced server baseline across multiple consecutive offline edits
+  let baseUpdatedAt = existing?.baseUpdatedAt;
+  let baseSnapshotJson = existing?.baseSnapshotJson;
+  if (!baseUpdatedAt && existing && existing.syncStatus === 'synced' && existing.updatedAt) {
+    baseUpdatedAt = existing.updatedAt;
+    baseSnapshotJson = JSON.stringify({
+      specialistName: existing.specialistName,
+      specialistRole: existing.specialistRole,
+      programmingChiefName: existing.programmingChiefName,
+      programmingChiefRole: existing.programmingChiefRole,
+    });
+  }
 
   const record: CachedValidationConfig = {
     scopeKey: resolved.scopeKey,
@@ -226,19 +266,23 @@ export async function saveValidationConfigOfflineFirst(params: {
     updatedAt: now,
     syncStatus: 'pending',
     syncError: null,
+    pendingMode: params.mode,
+    baseUpdatedAt,
+    baseSnapshotJson,
   };
 
   await db.statsValidationConfigs.put(record);
   await backupValidationConfigsToFolder(params.mode).catch(() => undefined);
 
   if (params.sessionToken && convexClient && navigator.onLine) {
-    await flushValidationConfigSyncQueue(params.sessionToken);
+    const flushRes = await flushValidationConfigSyncQueue(params.sessionToken);
     const refreshed = await db.statsValidationConfigs.get(record.scopeKey);
     if (refreshed) {
       return {
         config: refreshed,
         syncStatus: refreshed.syncStatus,
         syncError: refreshed.syncError,
+        conflictsDetected: flushRes.conflictsDetected,
       };
     }
   }
@@ -247,5 +291,6 @@ export async function saveValidationConfigOfflineFirst(params: {
     config: record,
     syncStatus: 'pending',
     syncError: null,
+    conflictsDetected: 0,
   };
 }

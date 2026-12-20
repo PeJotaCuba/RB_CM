@@ -5,8 +5,8 @@ import {
   ArrowDown,
   ArrowUp,
   Edit3,
+  FileText,
   Plus,
-  RotateCcw,
   Search,
   Trash2,
   X,
@@ -24,9 +24,9 @@ import {
   remoteSwapProgramOrder,
   remoteUpsertProgram,
 } from '../../../core/services/workspaceDataStore';
-import { restoreDefaultCatalog } from '../../../core/db/seed';
 import type { FrequencyType, Program } from '../../../core/types';
 import { cn } from '../../../core/utils/cn';
+import { ImportTextCatalogModal } from '../components/ImportTextCatalogModal';
 import { FREQUENCY_PRESETS, getFrequencyLabel } from '../utils/scheduleUtils';
 
 interface CatalogViewProps {
@@ -52,6 +52,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
   const [freqFilter, setFreqFilter] = useState<string>('ALL');
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const [editingProgram, setEditingProgram] = useState<Program | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Program | null>(null);
 
@@ -229,23 +230,6 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
     });
   };
 
-  const handleRestoreDefaults = async () => {
-    const added = await restoreDefaultCatalog(true);
-    if (added === 0) {
-      showToast({
-        title: 'Catálogo al día',
-        description: 'Todos los programas del catálogo base ya existen en tu lista.',
-        variant: 'info',
-      });
-    } else {
-      showToast({
-        title: `${added} programas restaurados`,
-        description: 'Se añadieron los programas faltantes del catálogo base.',
-        variant: 'success',
-      });
-    }
-  };
-
   const activeCount = programs.filter((p) => p.active).length;
 
   return (
@@ -259,13 +243,13 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
               <RBButton
                 variant="secondary"
                 size="md"
-                onClick={handleRestoreDefaults}
-                data-guide-key="catalog-restore-defaults"
-                data-guide-title="Completar catálogo base"
-                data-guide-tip="Agrega los programas del catálogo base que aún falten en tu lista."
+                onClick={() => setImportModalOpen(true)}
+                data-guide-key="catalog-import-text"
+                data-guide-title="Importar texto"
+                data-guide-tip="Importa un archivo .txt con los programas y frecuencias de tu emisora para cargarlos en el catálogo."
               >
-                <RotateCcw className="h-3.5 w-3.5 text-[#25589D]" />
-                Completar catálogo base
+                <FileText className="h-3.5 w-3.5 text-[#25589D]" />
+                Importar texto
               </RBButton>
               <RBButton
                 variant="primary"
@@ -665,6 +649,11 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ programs }) => {
           </div>
         </div>
       )}
+      <ImportTextCatalogModal
+        open={importModalOpen}
+        existingPrograms={programs}
+        onClose={() => setImportModalOpen(false)}
+      />
     </div>
   );
 };

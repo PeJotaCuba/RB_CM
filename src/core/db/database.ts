@@ -87,7 +87,11 @@ export interface GeneralStatsSyncQueueItem {
   action?: 'upsert' | 'delete';
   mode: 'user' | 'specialist';
   confirmReplace: boolean;
+  queuedOffline?: boolean;
+  baseUpdatedAt?: string;
+  baseSnapshotJson?: string;
   queuedAt: string;
+  attempts?: number;
   lastError?: string | null;
 }
 
@@ -102,6 +106,40 @@ export interface CachedValidationConfig {
   updatedAt: string;
   syncStatus: 'synced' | 'pending' | 'error';
   syncError?: string | null;
+  pendingMode?: 'user' | 'specialist';
+  baseUpdatedAt?: string;
+  baseSnapshotJson?: string;
+}
+
+export interface CachedBayamoConflict {
+  conflictKey: string;
+  stationKey: string;
+  entityType: 'general_report' | 'validation_config';
+  entityKey: string;
+  entityLabel: string;
+  fieldPath: string;
+  fieldLabel: string;
+  officialDisplay: string;
+  officialByUsername: string;
+  officialUpdatedAt: string;
+  proposedDisplay: string;
+  proposedByUsername: string;
+  proposedUpdatedAt: string;
+  reviewRequested: boolean;
+  requestedAt?: string;
+  requestedByUsername?: string;
+  status: 'pending' | 'resolved';
+  resolution?: 'keep_specialist' | 'apply_production';
+  resolvedByUsername?: string;
+  resolvedAt?: string;
+  updatedAt: string;
+}
+
+export interface BayamoConflictRequestQueueItem {
+  conflictKey: string;
+  queuedAt: string;
+  attempts: number;
+  lastError?: string | null;
 }
 
 export class SrgMusicaCacheDB extends Dexie {
@@ -112,6 +150,8 @@ export class SrgMusicaCacheDB extends Dexie {
   generalStatsReports!: EntityTable<CachedGeneralStatsReport, 'reportKey'>;
   generalStatsSyncQueue!: EntityTable<GeneralStatsSyncQueueItem, 'reportKey'>;
   statsValidationConfigs!: EntityTable<CachedValidationConfig, 'scopeKey'>;
+  bayamoConflicts!: EntityTable<CachedBayamoConflict, 'conflictKey'>;
+  bayamoConflictRequestQueue!: EntityTable<BayamoConflictRequestQueueItem, 'conflictKey'>;
 
   constructor() {
     super('SrgMusicaDB');
@@ -146,6 +186,18 @@ export class SrgMusicaCacheDB extends Dexie {
       generalStatsReports: 'reportKey, stationKey, [stationKey+year+month], syncStatus, updatedAt',
       generalStatsSyncQueue: 'reportKey, stationKey, queuedAt',
       statsValidationConfigs: 'scopeKey, syncStatus, updatedAt',
+    });
+
+    this.version(5).stores({
+      settings: 'key',
+      cachedWorkspaces: 'userId, syncedAt',
+      syncQueue: '++id, userId, [userId+entityType+entityKey], updatedAt',
+      auditLog: '++id, action, timestamp',
+      generalStatsReports: 'reportKey, stationKey, [stationKey+year+month], syncStatus, updatedAt',
+      generalStatsSyncQueue: 'reportKey, stationKey, queuedAt',
+      statsValidationConfigs: 'scopeKey, syncStatus, updatedAt',
+      bayamoConflicts: 'conflictKey, entityKey, entityType, status, reviewRequested, updatedAt',
+      bayamoConflictRequestQueue: 'conflictKey, queuedAt',
     });
   }
 }

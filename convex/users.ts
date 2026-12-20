@@ -4,7 +4,6 @@ import {
   MAX_DESKTOP_DEVICES,
   MAX_MOBILE_DEVICES,
   appendAdminAuditLog,
-  generateSharedClientId,
   hashPassword,
   requireAdmin,
   revokeAllUserSessions,
@@ -14,7 +13,6 @@ import {
   validatePhone,
   validateUsername,
 } from './lib/auth';
-import { DEFAULT_CATALOG_SEED } from './lib/catalogSeed';
 import {
   OFFICIAL_STATIONS,
   RADIO_BAYAMO_STATION,
@@ -213,28 +211,6 @@ export const createUser = mutation({
       onboardingCompleted: args.role === 'admin',
       updatedAt: now,
     });
-
-    if (args.role === 'user' && args.seedDefaultCatalog) {
-      for (let i = 0; i < DEFAULT_CATALOG_SEED.length; i += 1) {
-        const item = DEFAULT_CATALOG_SEED[i];
-        await ctx.db.insert('programs', {
-          userId: newUserId,
-          clientId: generateSharedClientId(),
-          code: `PRG-${String(i + 1).padStart(3, '0')}`,
-          name: item.name,
-          frequencyType: item.frequencyType,
-          daysOfWeek: [...item.daysOfWeek],
-          isSpecial: item.isSpecial,
-          scheduleTime: '',
-          responsible: '',
-          notes: '',
-          active: true,
-          orderIndex: i + 1,
-          createdAt: now,
-          updatedAt: now,
-        });
-      }
-    }
 
     await appendAdminAuditLog(
       ctx,

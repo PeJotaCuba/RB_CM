@@ -4,6 +4,7 @@ import { logAudit } from '../db/database';
 import {
   flushSyncNow,
   getMemoryWorkspace,
+  localBulkImportPrograms,
   localBulkSetDeliveries,
   localClearAllDeliveries,
   localDeleteProgram,
@@ -85,14 +86,29 @@ export async function remoteSwapProgramOrder(firstId: string, secondId: string) 
   await localSwapProgramOrder(firstId, secondId);
 }
 
-export async function remoteRestoreDefaultCatalog(onlyMissing = true): Promise<number> {
-  const client = ensureOnlineClient();
-  const res = await client.mutation(api.producciones.restoreDefaultCatalog, {
-    sessionToken: activeSessionToken,
-    onlyMissing,
-  });
-  await flushSyncNow();
-  return res.added;
+export async function remoteBulkImportPrograms(
+  items: Array<{
+    existingId?: string;
+    name: string;
+    frequencyType: FrequencyType;
+    daysOfWeek: number[];
+    isSpecial: boolean;
+  }>
+): Promise<{ added: number; updated: number; synced: boolean }> {
+  const res = await localBulkImportPrograms(items);
+  const total = res.added + res.updated;
+  if (total > 0) {
+    await logAudit('program_import_text', `Importación TXT: ${res.added} nuevos, ${res.updated} actualizados`);
+  }
+  const flushRes =
+    typeof navigator !== 'undefined' && navigator.onLine
+      ? await flushSyncNow({ force: true })
+      : { ok: false };
+  return {
+    added: res.added,
+    updated: res.updated,
+    synced: Boolean(flushRes.ok),
+  };
 }
 
 export async function remoteSetDeliveryStatus(

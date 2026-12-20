@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../convex/_generated/api';
+import { OFFICIAL_STATIONS } from '../convex/lib/stations';
 import { ConvexProvider, useQuery } from 'convex/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AlertTriangle, X } from 'lucide-react';
@@ -45,6 +46,7 @@ import {
 import {
   flushSyncNow,
   getSyncStatus,
+  hasPendingProductionTimer,
   hydrateWorkspaceFromCache,
   subscribeDeviceRevoked,
   subscribeSyncStatus,
@@ -64,6 +66,9 @@ import type {
   WorkspaceMode,
   WorkspaceUserSettings,
 } from './core/types';
+import { flushBayamoConflictRequestsQueue } from './modules/estadisticas/services/bayamoConflictStore';
+import { flushGeneralStatsSyncQueue } from './modules/estadisticas/services/generalStatsStore';
+import { flushValidationConfigSyncQueue } from './modules/estadisticas/services/validationConfigStore';
 import { MondayPendingReportModal } from './modules/producciones/components/MondayPendingReportModal';
 import { OnboardingGuideModal } from './modules/producciones/components/OnboardingGuideModal';
 import {
@@ -213,10 +218,6 @@ function AdminWorkspace({
     api.admin.getAdminBackupSnapshot,
     sessionToken && !isOfflineSession ? { sessionToken } : 'skip'
   );
-  const archiveStatus = useQuery(
-    api.admin.getAuditArchiveStatus,
-    sessionToken && !isOfflineSession ? { sessionToken } : 'skip'
-  );
 
   // Check Admin exclusive folder on mount
   useEffect(() => {
@@ -239,12 +240,12 @@ function AdminWorkspace({
     };
   }, []);
 
-  // Automatically overwrite SRG_Musica_Admin_Config.json (NO audit logs!) on config changes
+  // Automatically overwrite SRG_Musica_Admin_Config.json on structural config changes (ignore volatile lastSeenAt)
   useEffect(() => {
     if (!adminBackupSnapshot || adminFolderStatus?.state !== 'valid') return;
     const comparableHash = JSON.stringify({
       users: adminBackupSnapshot.users,
-      devices: adminBackupSnapshot.devices,
+      devices: adminBackupSnapshot.devices.map(({ lastSeenAt: _lastSeenAt, ...rest }) => rest),
       permissions: adminBackupSnapshot.permissions,
     });
     if (comparableHash === lastConfigBackupHashRef.current) return;
@@ -262,19 +263,25 @@ function AdminWorkspace({
     return () => window.clearTimeout(timer);
   }, [adminBackupSnapshot, adminFolderStatus?.state]);
 
-  // Automatic 24-hour audit rotation -> write JSON to Admin folder FIRST, then clear Convex
+  // Automatic 24-hour audit rotation -> check on mount and every 10 min (avoids reactive reads per audit log)
   const tryRotateAuditLogs = useCallback(async () => {
     if (
       rotationInFlightRef.current ||
       !sessionToken ||
       isOfflineSession ||
-      !archiveStatus?.readyFor24hRotation ||
+      !convexClient ||
+      !navigator.onLine ||
       adminFolderStatus?.state !== 'valid'
     ) {
       return;
     }
     rotationInFlightRef.current = true;
     try {
+      const status = await convexClient.query(api.admin.getAuditArchiveStatus, {
+        sessionToken,
+      });
+      if (!status?.readyFor24hRotation) return;
+
       const res = await archiveAndClearAuditLogs(sessionToken, currentUser.username);
       if (res.success && res.reason !== 'empty') {
         showToast({
@@ -283,13 +290,14 @@ function AdminWorkspace({
           variant: 'success',
         });
       }
+    } catch {
+      // ignore transient network check failures
     } finally {
       rotationInFlightRef.current = false;
     }
   }, [
     sessionToken,
     isOfflineSession,
-    archiveStatus?.readyFor24hRotation,
     adminFolderStatus?.state,
     currentUser.username,
     showToast,
@@ -299,7 +307,7 @@ function AdminWorkspace({
     void tryRotateAuditLogs();
     const interval = window.setInterval(() => {
       void tryRotateAuditLogs();
-    }, 60000);
+    }, 10 * 60 * 1000);
     return () => window.clearInterval(interval);
   }, [tryRotateAuditLogs]);
 
@@ -408,9 +416,16 @@ function ProductionWorkspace({
       ? 'stats_generales'
       : 'dashboard'
   );
-  const [specialistStations, setSpecialistStations] = useState<SpecialistStationOption[]>(() =>
-    canUseSpecialistMode ? readCachedSpecialistStations(currentUser.id) : []
-  );
+  const [specialistStations, setSpecialistStations] = useState<SpecialistStationOption[]>(() => {
+    if (!canUseSpecialistMode) return [];
+    const cached = readCachedSpecialistStations(currentUser.id);
+    if (cached.length > 0) return cached;
+    return OFFICIAL_STATIONS.map((name) => ({
+      id: name,
+      name,
+      configured: false,
+    }));
+  });
   const [specialistLoading, setSpecialistLoading] = useState(false);
   const [specialistError, setSpecialistError] = useState<string | null>(null);
   const [selectedStationId, setSelectedStationId] = useState<string>('all');
@@ -595,31 +610,63 @@ function ProductionWorkspace({
     };
   }, [currentUser]);
 
-  // Trigger bidirectional sync whenever connectivity returns or app returns to foreground
+  // Trigger bidirectional sync whenever connectivity returns, app refocuses, or pending queues remain
   useEffect(() => {
+    const flushAuxiliaryQueues = () => {
+      if (!sessionToken || !navigator.onLine) return;
+      void flushGeneralStatsSyncQueue(sessionToken);
+      void flushValidationConfigSyncQueue(sessionToken);
+      void flushBayamoConflictRequestsQueue(sessionToken);
+    };
+
     const handleOnline = () => {
-      void flushSyncNow();
+      void flushSyncNow({ force: true });
+      flushAuxiliaryQueues();
     };
     const handleVisibility = () => {
       if (document.visibilityState === 'visible' && navigator.onLine) {
-        void flushSyncNow();
+        void flushSyncNow({ force: false });
+        flushAuxiliaryQueues();
       }
     };
+    const handlePageHide = () => {
+      if (navigator.onLine && hasPendingProductionTimer()) {
+        void flushSyncNow({ force: true });
+      }
+      flushAuxiliaryQueues();
+    };
+
     window.addEventListener('online', handleOnline);
+    window.addEventListener('pagehide', handlePageHide);
     document.addEventListener('visibilitychange', handleVisibility);
 
     const retryInterval = setInterval(() => {
-      if (navigator.onLine && getSyncStatus().pendingCount > 0) {
-        void flushSyncNow();
-      }
-    }, 20000);
+      if (!navigator.onLine) return;
+      void (async () => {
+        const [statsQueued, validationPending, conflictReqQueued] = await Promise.all([
+          db.generalStatsSyncQueue.count(),
+          db.statsValidationConfigs.filter((r) => r.syncStatus !== 'synced').count(),
+          db.bayamoConflictRequestQueue.count(),
+        ]);
+
+        if (getSyncStatus().pendingCount > 0) {
+          void flushSyncNow({ force: false });
+        }
+        if (sessionToken) {
+          if (statsQueued > 0) void flushGeneralStatsSyncQueue(sessionToken);
+          if (validationPending > 0) void flushValidationConfigSyncQueue(sessionToken);
+          if (conflictReqQueued > 0) void flushBayamoConflictRequestsQueue(sessionToken);
+        }
+      })();
+    }, 25_000);
 
     return () => {
       window.removeEventListener('online', handleOnline);
+      window.removeEventListener('pagehide', handlePageHide);
       document.removeEventListener('visibilitychange', handleVisibility);
       clearInterval(retryInterval);
     };
-  }, []);
+  }, [sessionToken]);
 
   const stationName = useMemo(() => {
     const settingsStation = workspaceSettings?.stationName?.trim();

@@ -9,7 +9,6 @@ import {
   appendAdminAuditLog,
   appendAuditLog,
   generateSessionToken,
-  generateSharedClientId,
   getEffectiveRolePermissions,
   getSessionExpiresAt,
   getUnlinkChallengeExpiresAt,
@@ -25,7 +24,6 @@ import {
   validatePasswordOrPin,
   verifyPassword,
 } from './lib/auth';
-import { DEFAULT_CATALOG_SEED } from './lib/catalogSeed';
 
 interface DeviceInfoInput {
   deviceId?: string;
@@ -642,7 +640,6 @@ export const seedInitialUsers = internalMutation({
       .withIndex('by_username', (q) => q.eq('username', 'rbcesar'))
       .first();
 
-    let seededPrograms = 0;
     if (!rbcesar) {
       const userPwd = await hashPassword('1122');
       const userId = await ctx.db.insert('users', {
@@ -670,38 +667,9 @@ export const seedInitialUsers = internalMutation({
       created.push('rbcesar');
     }
 
-    if (rbcesar) {
-      const existingPrograms = await ctx.db
-        .query('programs')
-        .withIndex('by_userId', (q) => q.eq('userId', rbcesar!._id))
-        .collect();
-      if (existingPrograms.length === 0) {
-        for (let i = 0; i < DEFAULT_CATALOG_SEED.length; i += 1) {
-          const item = DEFAULT_CATALOG_SEED[i];
-          await ctx.db.insert('programs', {
-            userId: rbcesar._id,
-            clientId: generateSharedClientId(),
-            code: `PRG-${String(i + 1).padStart(3, '0')}`,
-            name: item.name,
-            frequencyType: item.frequencyType,
-            daysOfWeek: [...item.daysOfWeek],
-            isSpecial: item.isSpecial,
-            scheduleTime: '',
-            responsible: '',
-            notes: '',
-            active: true,
-            orderIndex: i + 1,
-            createdAt: now,
-            updatedAt: now,
-          });
-          seededPrograms += 1;
-        }
-      }
-    }
-
     return {
       created,
-      seededProgramsForRbcesar: seededPrograms,
+      seededProgramsForRbcesar: 0,
       ok: true,
     };
   },

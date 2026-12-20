@@ -23,10 +23,16 @@ import { OFFICIAL_STATIONS, normalizeStationKey } from '../../../../convex/lib/s
 import { RBButton, SurfaceCard } from '../../../core/components/ui';
 import { useToast } from '../../../core/components/ToastProvider';
 import { useAuth } from '../../../core/context/AuthContext';
-import type {
-  CachedGeneralStatsReport,
-  CachedValidationConfig,
+import {
+  db,
+  type CachedGeneralStatsReport,
+  type CachedValidationConfig,
 } from '../../../core/db/database';
+import {
+  flushBayamoConflictRequestsQueue,
+  isRadioBayamoEligible,
+  pullRemoteBayamoConflicts,
+} from '../services/bayamoConflictStore';
 import {
   consolidateGeneralStatsReports,
   reconcileZoneRows,
@@ -70,6 +76,7 @@ import {
   type TopWorkRow,
   type ZoneRow,
 } from '../types';
+import { BayamoConflictsBanner } from './BayamoConflictsBanner';
 import { GeneralStatsTables } from './GeneralStatsTables';
 
 interface GeneralStatsPanelProps {
@@ -233,6 +240,9 @@ export const GeneralStatsPanel: React.FC<GeneralStatsPanelProps> = ({
           const syncedAll = await pullRemoteAllGeneralStats(sessionToken);
           setReports(syncedAll);
           applyDefaultPeriodFromReports(syncedAll);
+          if (isRadioBayamoEligible(user?.stationName, true)) {
+            void pullRemoteBayamoConflicts(sessionToken, false);
+          }
         }
         return;
       }
@@ -254,6 +264,9 @@ export const GeneralStatsPanel: React.FC<GeneralStatsPanelProps> = ({
         );
         setReports(synced);
         applyDefaultPeriodFromReports(synced);
+        if (isRadioBayamoEligible(targetStationName || user?.stationName, workspaceMode === 'specialist')) {
+          void pullRemoteBayamoConflicts(sessionToken, false);
+        }
       }
     } finally {
       setLoading(false);
@@ -264,6 +277,7 @@ export const GeneralStatsPanel: React.FC<GeneralStatsPanelProps> = ({
     sessionToken,
     isOfflineSession,
     workspaceMode,
+    user?.stationName,
     applyDefaultPeriodFromReports,
   ]);
 
@@ -295,26 +309,68 @@ export const GeneralStatsPanel: React.FC<GeneralStatsPanelProps> = ({
     void loadActiveValidationConfig();
   }, [loadReports, loadActiveValidationConfig, refreshSignal]);
 
-  // Auto-flush pending offline imports/edits/deletes when connectivity returns or tab refocuses
+  // Auto-flush pending offline imports/edits/deletes and Bayamo conflict requests when online
   useEffect(() => {
-    if (!sessionToken) return;
-    const tryFlush = () => {
-      if (navigator.onLine && !isOfflineSession) {
-        void flushGeneralStatsSyncQueue(sessionToken).then((res) => {
-          if (res.synced > 0) {
-            void loadReports();
-          }
-        });
+    if (!sessionToken || isOfflineSession) return;
+    let lastCheckedAt = 0;
+
+    const tryFlush = async (forceCheck: boolean) => {
+      if (!navigator.onLine) return;
+      const now = Date.now();
+      const [statsQueued, conflictReqQueued] = await Promise.all([
+        db.generalStatsSyncQueue.count(),
+        db.bayamoConflictRequestQueue.count(),
+      ]);
+
+      if (statsQueued === 0 && conflictReqQueued === 0) {
+        if (!forceCheck || now - lastCheckedAt < 30_000) return;
+      }
+      lastCheckedAt = now;
+
+      let shouldReload = false;
+      if (statsQueued > 0) {
+        const res = await flushGeneralStatsSyncQueue(sessionToken);
+        if (res.synced > 0) shouldReload = true;
+        if (res.conflictsDetected > 0) {
+          void pullRemoteBayamoConflicts(sessionToken, false);
+        }
+      }
+      if (conflictReqQueued > 0) {
+        const reqRes = await flushBayamoConflictRequestsQueue(sessionToken);
+        if (reqRes.sent > 0) {
+          void pullRemoteBayamoConflicts(sessionToken, false);
+        }
+      }
+      if (shouldReload) {
+        void loadReports();
       }
     };
-    window.addEventListener('online', tryFlush);
-    const onVis = () => {
-      if (document.visibilityState === 'visible') tryFlush();
+
+    const onOnline = () => {
+      void tryFlush(true);
     };
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        void tryFlush(false);
+      }
+    };
+
+    const onStatsSynced = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ source?: string }>).detail;
+      if (!detail?.source || detail.source === 'general') {
+        void loadReports();
+      }
+    };
+
+    window.addEventListener('online', onOnline);
+    window.addEventListener('srg:stats-synced', onStatsSynced);
     document.addEventListener('visibilitychange', onVis);
-    const interval = window.setInterval(tryFlush, 25000);
+    const interval = window.setInterval(() => {
+      void tryFlush(false);
+    }, 25_000);
     return () => {
-      window.removeEventListener('online', tryFlush);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('srg:stats-synced', onStatsSynced);
       document.removeEventListener('visibilitychange', onVis);
       window.clearInterval(interval);
     };
@@ -418,14 +474,22 @@ export const GeneralStatsPanel: React.FC<GeneralStatsPanelProps> = ({
       });
 
       const periodLabel = formatMonthYearEs(singleEditableReport.month, singleEditableReport.year);
-      showToast({
-        title:
-          res.syncStatus === 'synced'
-            ? 'Cambios guardados y sincronizados'
-            : 'Cambios guardados localmente',
-        description: `${singleEditableReport.stationName} · ${periodLabel}.`,
-        variant: res.syncStatus === 'error' ? 'error' : 'success',
-      });
+      if ((res.conflictsDetected ?? 0) > 0) {
+        showToast({
+          title: 'Hay un conflicto: el Especialista ya actualizó este dato',
+          description: `Se conservó el valor oficial del Especialista en ${singleEditableReport.stationName} · ${periodLabel}. Puedes pulsar «Solicitar resolución» en el aviso superior.`,
+          variant: 'info',
+        });
+      } else {
+        showToast({
+          title:
+            res.syncStatus === 'synced'
+              ? 'Cambios guardados y sincronizados'
+              : 'Cambios guardados localmente',
+          description: `${singleEditableReport.stationName} · ${periodLabel}.`,
+          variant: res.syncStatus === 'error' ? 'error' : 'success',
+        });
+      }
       setIsEditing(false);
       setDraft(null);
       setInvalidRawCells({});
@@ -536,20 +600,29 @@ export const GeneralStatsPanel: React.FC<GeneralStatsPanelProps> = ({
   // Empty state ONLY for single-station monthly view when that station has zero saved reports overall
   if (!loading && reports.length === 0 && !isConsolidatedView) {
     return (
-      <SurfaceCard className="p-8 sm:p-12 text-center space-y-3">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#ECF2FB] text-[#25589D]">
-          <BarChart3 className="h-7 w-7" />
-        </div>
-        <div>
-          <h3 className="font-display text-lg font-bold text-[#153057]">
-            Aún no hay informes mensuales en {targetStationName}
-          </h3>
-          <p className="mx-auto mt-1.5 max-w-xl text-sm text-[#5B708F] leading-relaxed">
-            Usa el botón <strong>Introducir datos</strong> en la parte superior derecha para cargar
-            el informe mensual en formato DOCX de esta emisora.
-          </p>
-        </div>
-      </SurfaceCard>
+      <div className="space-y-4">
+        {workspaceMode === 'specialist' && (
+          <BayamoConflictsBanner
+            workspaceMode={workspaceMode}
+            entityType="general_report"
+            onResolved={() => void loadReports()}
+          />
+        )}
+        <SurfaceCard className="p-8 sm:p-12 text-center space-y-3">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#ECF2FB] text-[#25589D]">
+            <BarChart3 className="h-7 w-7" />
+          </div>
+          <div>
+            <h3 className="font-display text-lg font-bold text-[#153057]">
+              Aún no hay informes mensuales en {targetStationName}
+            </h3>
+            <p className="mx-auto mt-1.5 max-w-xl text-sm text-[#5B708F] leading-relaxed">
+              Usa el botón <strong>Introducir datos</strong> en la parte superior derecha para cargar
+              el informe mensual en formato DOCX de esta emisora.
+            </p>
+          </div>
+        </SurfaceCard>
+      </div>
     );
   }
 
@@ -967,6 +1040,13 @@ export const GeneralStatsPanel: React.FC<GeneralStatsPanelProps> = ({
           )}
         </div>
       )}
+
+      <BayamoConflictsBanner
+        workspaceMode={workspaceMode}
+        entityType="general_report"
+        entityKey={singleEditableReport?.reportKey}
+        onResolved={() => void loadReports()}
+      />
 
       {/* Coverage summary banner: Period + Scope (Emisora o Provincial) + Missing reports */}
       <SurfaceCard className="p-4 space-y-2.5">

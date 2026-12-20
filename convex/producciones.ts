@@ -7,7 +7,6 @@ import {
   generateSharedClientId,
   requireProductionUser,
 } from './lib/auth';
-import { DEFAULT_CATALOG_SEED } from './lib/catalogSeed';
 
 const frequencyTypeValidator = v.union(
   v.literal('L-V'),
@@ -141,7 +140,9 @@ export const getPeriodAnalytics = query({
         .collect(),
       ctx.db
         .query('deliveries')
-        .withIndex('by_userId', (q) => q.eq('userId', user._id))
+        .withIndex('by_user_date', (q) =>
+          q.eq('userId', user._id).gte('date', args.periodStart).lte('date', args.periodEnd)
+        )
         .collect(),
     ]);
 
@@ -153,58 +154,6 @@ export const getPeriodAnalytics = query({
       cutoffMode: args.cutoffMode,
       referenceToday: args.referenceToday,
     });
-  },
-});
-
-export const restoreDefaultCatalog = mutation({
-  args: {
-    sessionToken: v.string(),
-    onlyMissing: v.optional(v.boolean()),
-  },
-  handler: async (ctx, args) => {
-    const { user } = await requireProductionUser(ctx, args.sessionToken, 'manageCatalog');
-    const onlyMissing = args.onlyMissing ?? true;
-    const existing = await ctx.db
-      .query('programs')
-      .withIndex('by_user_order', (q) => q.eq('userId', user._id))
-      .collect();
-
-    const existingNames = new Set(
-      existing.filter((p) => !p.deletedAt).map((p) => p.name.trim().toLowerCase())
-    );
-    let maxOrder = existing.reduce((acc, p) => Math.max(acc, p.orderIndex || 0), 0);
-    const now = new Date().toISOString();
-    let added = 0;
-
-    for (const item of DEFAULT_CATALOG_SEED) {
-      if (onlyMissing && existingNames.has(item.name.trim().toLowerCase())) {
-        continue;
-      }
-      maxOrder += 1;
-      await ctx.db.insert('programs', {
-        userId: user._id,
-        clientId: generateSharedClientId(),
-        code: `PRG-${String(maxOrder).padStart(3, '0')}`,
-        name: item.name,
-        frequencyType: item.frequencyType,
-        daysOfWeek: [...item.daysOfWeek],
-        isSpecial: item.isSpecial,
-        scheduleTime: '',
-        responsible: '',
-        notes: '',
-        active: true,
-        orderIndex: maxOrder,
-        createdAt: now,
-        updatedAt: now,
-      });
-      added += 1;
-    }
-
-    if (added > 0) {
-      await appendAuditLog(ctx, user._id, 'restore_catalog', `Se añadieron ${added} programas del catálogo base`);
-    }
-
-    return { added };
   },
 });
 

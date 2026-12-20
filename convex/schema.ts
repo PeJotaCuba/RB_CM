@@ -235,4 +235,51 @@ export default defineSchema({
     updatedByUsername: v.string(),
     updatedAt: v.string(),
   }).index('by_scopeKey', ['scopeKey']),
+
+  bayamoRevisions: defineTable({
+    entityType: v.union(v.literal('general_report'), v.literal('validation_config')),
+    entityKey: v.string(),
+    versionUpdatedAt: v.string(),
+    snapshotJson: v.string(),
+    actorUsername: v.string(),
+    actorMode: v.union(v.literal('user'), v.literal('specialist'), v.literal('resolution')),
+    recordedAt: v.string(),
+  })
+    .index('by_entity_version', ['entityKey', 'versionUpdatedAt'])
+    .index('by_entity_recorded', ['entityKey', 'recordedAt']),
+
+  bayamoSyncConflicts: defineTable({
+    conflictKey: v.string(),
+    stationKey: v.string(),
+    entityType: v.union(v.literal('general_report'), v.literal('validation_config')),
+    entityKey: v.string(),
+    entityLabel: v.string(),
+    fieldPath: v.string(),
+    fieldLabel: v.string(),
+    baseValueJson: v.optional(v.string()),
+    officialValueJson: v.string(),
+    officialDisplay: v.string(),
+    officialByUsername: v.string(),
+    officialUpdatedAt: v.string(),
+    proposedValueJson: v.string(),
+    proposedDisplay: v.string(),
+    proposedByUsername: v.string(),
+    proposedUpdatedAt: v.string(),
+    reviewRequested: v.boolean(),
+    requestedAt: v.optional(v.string()),
+    requestedByUsername: v.optional(v.string()),
+    status: v.union(v.literal('pending'), v.literal('resolved')),
+    resolution: v.optional(
+      v.union(v.literal('keep_specialist'), v.literal('apply_production'))
+    ),
+    resolvedByUsername: v.optional(v.string()),
+    resolvedAt: v.optional(v.string()),
+    createdAt: v.string(),
+    updatedAt: v.string(),
+  })
+    .index('by_conflictKey', ['conflictKey'])
+    .index('by_status', ['status'])
+    .index('by_entity_status', ['entityKey', 'status'])
+    .index('by_station_status', ['stationKey', 'status']),
 });
+
