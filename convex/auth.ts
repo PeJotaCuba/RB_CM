@@ -4,12 +4,11 @@ import { internalMutation, mutation, query, type MutationCtx } from './_generate
 import {
   DEFAULT_USER_PERMISSIONS,
   LOCKED_ADMIN_PERMISSIONS,
-  MAX_DESKTOP_DEVICES,
-  MAX_MOBILE_DEVICES,
   appendAdminAuditLog,
   appendAuditLog,
   generateSessionToken,
   getEffectiveRolePermissions,
+  getEffectiveUserDeviceLimits,
   getSessionExpiresAt,
   getUnlinkChallengeExpiresAt,
   hashPassword,
@@ -165,16 +164,22 @@ async function ensureOrCheckDevice(
     return { ok: true, device: await ctx.db.get(id) };
   }
 
-  // Check active devices quota for standard production users (max 2 mobile + 2 desktop)
-  const allDevices = await ctx.db
-    .query('devices')
-    .withIndex('by_userId', (q) => q.eq('userId', user._id))
-    .collect();
+  // Check active devices quota for standard production users (global or per-user override, 2..5)
+  const [allDevices, effectiveLimits] = await Promise.all([
+    ctx.db
+      .query('devices')
+      .withIndex('by_userId', (q) => q.eq('userId', user._id))
+      .collect(),
+    getEffectiveUserDeviceLimits(ctx, user),
+  ]);
 
   const activeSameType = allDevices.filter(
     (d) => d.status === 'active' && d.deviceType === deviceType && d.deviceId !== deviceId
   );
-  const limit = deviceType === 'mobile' ? MAX_MOBILE_DEVICES : MAX_DESKTOP_DEVICES;
+  const limit =
+    deviceType === 'mobile'
+      ? effectiveLimits.maxMobileDevices
+      : effectiveLimits.maxDesktopDevices;
 
   if (activeSameType.length >= limit) {
     return {
@@ -490,6 +495,30 @@ export const listMyDevices = query({
         ...toSafeDevice(d),
         isCurrent: Boolean(currentDevice && d.deviceId === currentDevice.deviceId),
       }));
+  },
+});
+
+export const getMyDeviceLimits = query({
+  args: {
+    sessionToken: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const { user } = await requireSession(ctx, args.sessionToken);
+    if (user.role === 'admin') {
+      return {
+        isUnlimited: true,
+        maxMobileDevices: null,
+        maxDesktopDevices: null,
+        usesCustomDeviceLimits: false,
+      };
+    }
+    const effective = await getEffectiveUserDeviceLimits(ctx, user);
+    return {
+      isUnlimited: false,
+      maxMobileDevices: effective.maxMobileDevices,
+      maxDesktopDevices: effective.maxDesktopDevices,
+      usesCustomDeviceLimits: effective.usesCustomDeviceLimits,
+    };
   },
 });
 

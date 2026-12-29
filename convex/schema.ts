@@ -15,6 +15,8 @@ export default defineSchema({
     passwordIterations: v.number(),
     active: v.boolean(),
     mustChangePassword: v.optional(v.boolean()),
+    maxMobileDevices: v.optional(v.number()),
+    maxDesktopDevices: v.optional(v.number()),
     createdAt: v.string(),
     updatedAt: v.string(),
     lastLoginAt: v.optional(v.string()),
@@ -281,5 +283,14 @@ export default defineSchema({
     .index('by_status', ['status'])
     .index('by_entity_status', ['entityKey', 'status'])
     .index('by_station_status', ['stationKey', 'status']),
+
+  systemSettings: defineTable({
+    key: v.string(),
+    maxMobileDevices: v.optional(v.number()),
+    maxDesktopDevices: v.optional(v.number()),
+    updatedAt: v.string(),
+    updatedByUserId: v.optional(v.id('users')),
+    updatedByUsername: v.optional(v.string()),
+  }).index('by_key', ['key']),
 });
 

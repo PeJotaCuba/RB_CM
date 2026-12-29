@@ -30,11 +30,25 @@ export const LinkedDevicesCard: React.FC = () => {
     sessionToken && !isOfflineSession ? { sessionToken } : 'skip'
   ) as LinkedDeviceSummary[] | undefined;
 
+  const myLimits = useQuery(
+    api.auth.getMyDeviceLimits,
+    sessionToken && !isOfflineSession ? { sessionToken } : 'skip'
+  ) as
+    | {
+        isUnlimited: boolean;
+        maxMobileDevices: number | null;
+        maxDesktopDevices: number | null;
+        usesCustomDeviceLimits: boolean;
+      }
+    | undefined;
+
   const unlinkMut = useMutation(api.auth.unlinkMyDevice);
 
   const activeDevices = (devices || []).filter((d) => d.status === 'active');
   const mobileCount = activeDevices.filter((d) => d.deviceType === 'mobile').length;
   const desktopCount = activeDevices.filter((d) => d.deviceType === 'desktop').length;
+  const maxMobileLabel = myLimits?.isUnlimited ? '∞' : String(myLimits?.maxMobileDevices ?? 2);
+  const maxDesktopLabel = myLimits?.isUnlimited ? '∞' : String(myLimits?.maxDesktopDevices ?? 2);
 
   const handleUnlink = async (dev: LinkedDeviceSummary) => {
     setUnlinkingId(dev.id);
@@ -71,13 +85,19 @@ export const LinkedDevicesCard: React.FC = () => {
             Mis dispositivos vinculados
           </h3>
           <p className="text-xs text-[#5B708F] dark:text-slate-400 mt-0.5">
-            Puedes autorizar hasta 2 móviles y 2 computadoras. Reabrir en el mismo equipo no ocupa otro cupo.
+            {myLimits?.isUnlimited
+              ? 'Tu cuenta de administrador no tiene límite de equipos vinculados.'
+              : `Tu cuenta autoriza hasta ${maxMobileLabel} móviles y ${maxDesktopLabel} computadoras. Reabrir en el mismo equipo no ocupa otro cupo.`}
           </p>
         </div>
         {!isOfflineSession && devices && (
           <div className="flex items-center gap-3 text-xs font-mono font-semibold text-[#1E4178] dark:text-blue-300">
-            <span>Móviles: {mobileCount}/2</span>
-            <span>PCs: {desktopCount}/2</span>
+            <span>
+              Móviles: {myLimits?.isUnlimited ? mobileCount : `${mobileCount}/${maxMobileLabel}`}
+            </span>
+            <span>
+              PCs: {myLimits?.isUnlimited ? desktopCount : `${desktopCount}/${maxDesktopLabel}`}
+            </span>
           </div>
         )}
       </div>

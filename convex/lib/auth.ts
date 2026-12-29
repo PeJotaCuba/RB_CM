@@ -6,8 +6,111 @@ const DEFAULT_PBKDF2_ITERATIONS = 100_000;
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30; // 30 días
 const UNLINK_CHALLENGE_TTL_MS = 1000 * 60 * 10; // 10 minutos
 
-export const MAX_MOBILE_DEVICES = 2;
-export const MAX_DESKTOP_DEVICES = 2;
+export const MIN_DEVICE_LIMIT = 2;
+export const MAX_DEVICE_LIMIT = 5;
+export const DEFAULT_MOBILE_DEVICES = 2;
+export const DEFAULT_DESKTOP_DEVICES = 2;
+export const MAX_MOBILE_DEVICES = DEFAULT_MOBILE_DEVICES;
+export const MAX_DESKTOP_DEVICES = DEFAULT_DESKTOP_DEVICES;
+
+export interface GlobalDeviceLimitsDTO {
+  maxMobileDevices: number;
+  maxDesktopDevices: number;
+  minLimit: number;
+  maxLimit: number;
+  updatedAt: string;
+  updatedByUsername?: string;
+}
+
+export function clampDeviceLimitFallback(value: unknown, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isInteger(value)) return fallback;
+  if (value < MIN_DEVICE_LIMIT || value > MAX_DEVICE_LIMIT) return fallback;
+  return value;
+}
+
+export function validateDeviceLimit(value: number, label: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value)) {
+    throw new ConvexError(
+      `El límite de ${label} debe ser un número entero entre ${MIN_DEVICE_LIMIT} y ${MAX_DEVICE_LIMIT}.`
+    );
+  }
+  if (value < MIN_DEVICE_LIMIT || value > MAX_DEVICE_LIMIT) {
+    throw new ConvexError(
+      `El límite de ${label} debe estar entre ${MIN_DEVICE_LIMIT} y ${MAX_DEVICE_LIMIT}.`
+    );
+  }
+  return value;
+}
+
+export async function getGlobalDeviceLimits(
+  ctx: QueryCtx | MutationCtx
+): Promise<GlobalDeviceLimitsDTO> {
+  const doc = await ctx.db
+    .query('systemSettings')
+    .withIndex('by_key', (q) => q.eq('key', 'device_limits'))
+    .first();
+
+  if (!doc) {
+    return {
+      maxMobileDevices: DEFAULT_MOBILE_DEVICES,
+      maxDesktopDevices: DEFAULT_DESKTOP_DEVICES,
+      minLimit: MIN_DEVICE_LIMIT,
+      maxLimit: MAX_DEVICE_LIMIT,
+      updatedAt: new Date(0).toISOString(),
+    };
+  }
+
+  return {
+    maxMobileDevices: clampDeviceLimitFallback(doc.maxMobileDevices, DEFAULT_MOBILE_DEVICES),
+    maxDesktopDevices: clampDeviceLimitFallback(doc.maxDesktopDevices, DEFAULT_DESKTOP_DEVICES),
+    minLimit: MIN_DEVICE_LIMIT,
+    maxLimit: MAX_DEVICE_LIMIT,
+    updatedAt: doc.updatedAt,
+    updatedByUsername: doc.updatedByUsername,
+  };
+}
+
+export function resolveEffectiveDeviceLimits(
+  user: Pick<Doc<'users'>, 'maxMobileDevices' | 'maxDesktopDevices'>,
+  globalLimits: Pick<GlobalDeviceLimitsDTO, 'maxMobileDevices' | 'maxDesktopDevices'>
+): {
+  maxMobileDevices: number;
+  maxDesktopDevices: number;
+  customMaxMobileDevices?: number;
+  customMaxDesktopDevices?: number;
+  usesCustomDeviceLimits: boolean;
+} {
+  const customMobile =
+    typeof user.maxMobileDevices === 'number' &&
+    Number.isInteger(user.maxMobileDevices) &&
+    user.maxMobileDevices >= MIN_DEVICE_LIMIT &&
+    user.maxMobileDevices <= MAX_DEVICE_LIMIT
+      ? user.maxMobileDevices
+      : undefined;
+  const customDesktop =
+    typeof user.maxDesktopDevices === 'number' &&
+    Number.isInteger(user.maxDesktopDevices) &&
+    user.maxDesktopDevices >= MIN_DEVICE_LIMIT &&
+    user.maxDesktopDevices <= MAX_DEVICE_LIMIT
+      ? user.maxDesktopDevices
+      : undefined;
+
+  return {
+    maxMobileDevices: customMobile ?? globalLimits.maxMobileDevices,
+    maxDesktopDevices: customDesktop ?? globalLimits.maxDesktopDevices,
+    customMaxMobileDevices: customMobile,
+    customMaxDesktopDevices: customDesktop,
+    usesCustomDeviceLimits: customMobile !== undefined || customDesktop !== undefined,
+  };
+}
+
+export async function getEffectiveUserDeviceLimits(
+  ctx: QueryCtx | MutationCtx,
+  user: Pick<Doc<'users'>, 'maxMobileDevices' | 'maxDesktopDevices'>
+) {
+  const globalLimits = await getGlobalDeviceLimits(ctx);
+  return resolveEffectiveDeviceLimits(user, globalLimits);
+}
 
 export interface RolePermissionsDTO {
   role: 'user' | 'admin';

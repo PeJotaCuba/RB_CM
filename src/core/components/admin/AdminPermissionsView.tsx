@@ -443,11 +443,12 @@ export const AdminPermissionsView: React.FC = () => {
 
             {data?.limits && (
               <div className="rounded-xl border border-[#DCE4EF] bg-[#F7FAFE] p-3.5 text-xs text-[#465B7C]">
-                <p className="font-bold text-[#153057] mb-1">Cupo de dispositivos por usuario</p>
+                <p className="font-bold text-[#153057] mb-1">Cupo global de dispositivos</p>
                 <p>
                   Hasta <strong>{data.limits.maxMobileDevices} móviles</strong> y{' '}
-                  <strong>{data.limits.maxDesktopDevices} computadoras</strong> autorizados en
-                  simultáneo.
+                  <strong>{data.limits.maxDesktopDevices} computadoras</strong> por usuario
+                  (rango permitido: 2 a 5 por tipo). Puedes ajustarlo globalmente o por usuario
+                  en <strong>Dispositivos</strong>.
                 </p>
               </div>
             )}

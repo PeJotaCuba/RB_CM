@@ -100,9 +100,9 @@ export const LoginView: React.FC = () => {
                 <Smartphone className="h-4 w-4" />
               </div>
               <div>
-                <p className="text-sm font-semibold text-white">Hasta 2 móviles y 2 computadoras</p>
+                <p className="text-sm font-semibold text-white">Cupo de equipos configurable (2 a 5 por tipo)</p>
                 <p className="text-xs text-blue-100/75">
-                  El límite se aplica por equipos registrados. Reabrir tu sesión en el mismo equipo no ocupa otro cupo y solo el administrador puede desactivar o eliminar dispositivos.
+                  El administrador define cuántos móviles y computadoras se autorizan por usuario o de forma global. Reabrir en el mismo equipo no ocupa otro cupo.
                 </p>
               </div>
             </div>

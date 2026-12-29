@@ -4,13 +4,15 @@ import {
   DEFAULT_SPECIALIST_PERMISSIONS,
   DEFAULT_USER_PERMISSIONS,
   LOCKED_ADMIN_PERMISSIONS,
-  MAX_DESKTOP_DEVICES,
-  MAX_MOBILE_DEVICES,
   appendAdminAuditLog,
   getEffectiveSpecialistPermissions,
+  getEffectiveUserDeviceLimits,
+  getGlobalDeviceLimits,
   requireAdmin,
+  resolveEffectiveDeviceLimits,
   revokeDeviceSessions,
   toSafeUser,
+  validateDeviceLimit,
 } from './lib/auth';
 
 /**
@@ -66,12 +68,14 @@ export const getDevicesOverview = query({
   },
   handler: async (ctx, args) => {
     await requireAdmin(ctx, args.sessionToken);
-    const [devices, users] = await Promise.all([
+    const [devices, users, globalLimits] = await Promise.all([
       ctx.db.query('devices').collect(),
       ctx.db.query('users').collect(),
+      getGlobalDeviceLimits(ctx),
     ]);
     const userMap = new Map(users.map((u) => [u._id, u]));
 
+    let customUsersCount = 0;
     const userSummaries = users
       .map((u) => {
         const userActiveDevices = devices.filter(
@@ -83,6 +87,9 @@ export const getDevicesOverview = query({
           .map((d) => d.lastSeenAt || '')
           .sort()
           .reverse()[0];
+        const effectiveLimits = resolveEffectiveDeviceLimits(u, globalLimits);
+        const usesCustom = u.role !== 'admin' && effectiveLimits.usesCustomDeviceLimits;
+        if (usesCustom) customUsersCount += 1;
         return {
           userId: u._id,
           username: u.username,
@@ -93,8 +100,11 @@ export const getDevicesOverview = query({
           active: u.active,
           mobileCount,
           desktopCount,
-          maxMobileDevices: MAX_MOBILE_DEVICES,
-          maxDesktopDevices: MAX_DESKTOP_DEVICES,
+          maxMobileDevices: effectiveLimits.maxMobileDevices,
+          maxDesktopDevices: effectiveLimits.maxDesktopDevices,
+          customMaxMobileDevices: effectiveLimits.customMaxMobileDevices,
+          customMaxDesktopDevices: effectiveLimits.customMaxDesktopDevices,
+          usesCustomDeviceLimits: usesCustom,
           lastSeenAt: lastActive || u.lastLoginAt || null,
         };
       })
@@ -133,11 +143,157 @@ export const getDevicesOverview = query({
 
     return {
       limits: {
-        maxMobileDevices: MAX_MOBILE_DEVICES,
-        maxDesktopDevices: MAX_DESKTOP_DEVICES,
+        ...globalLimits,
+        customUsersCount,
       },
       userSummaries,
       devices: deviceRows,
+    };
+  },
+});
+
+export const updateGlobalDeviceLimits = mutation({
+  args: {
+    sessionToken: v.string(),
+    maxMobileDevices: v.number(),
+    maxDesktopDevices: v.number(),
+    clearUserOverrides: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const { user: adminUser } = await requireAdmin(ctx, args.sessionToken);
+    const maxMobile = validateDeviceLimit(args.maxMobileDevices, 'móviles');
+    const maxDesktop = validateDeviceLimit(args.maxDesktopDevices, 'PC');
+    const now = new Date().toISOString();
+
+    const existing = await ctx.db
+      .query('systemSettings')
+      .withIndex('by_key', (q) => q.eq('key', 'device_limits'))
+      .first();
+
+    if (existing) {
+      await ctx.db.patch(existing._id, {
+        maxMobileDevices: maxMobile,
+        maxDesktopDevices: maxDesktop,
+        updatedAt: now,
+        updatedByUserId: adminUser._id,
+        updatedByUsername: adminUser.username,
+      });
+    } else {
+      await ctx.db.insert('systemSettings', {
+        key: 'device_limits',
+        maxMobileDevices: maxMobile,
+        maxDesktopDevices: maxDesktop,
+        updatedAt: now,
+        updatedByUserId: adminUser._id,
+        updatedByUsername: adminUser.username,
+      });
+    }
+
+    let clearedOverridesCount = 0;
+    if (args.clearUserOverrides) {
+      const allUsers = await ctx.db.query('users').collect();
+      for (const u of allUsers) {
+        if (u.maxMobileDevices !== undefined || u.maxDesktopDevices !== undefined) {
+          await ctx.db.patch(u._id, {
+            maxMobileDevices: undefined,
+            maxDesktopDevices: undefined,
+            updatedAt: now,
+          });
+          clearedOverridesCount += 1;
+        }
+      }
+    }
+
+    const detail = args.clearUserOverrides
+      ? `Límite global actualizado: ${maxMobile} móviles y ${maxDesktop} PC por usuario (${clearedOverridesCount} ajustes individuales restablecidos al global).`
+      : `Límite global actualizado: ${maxMobile} móviles y ${maxDesktop} PC por usuario (se conservan los ajustes individuales).`;
+
+    await appendAdminAuditLog(
+      ctx,
+      adminUser,
+      'device_limits_global_updated',
+      'device',
+      'Límite global de dispositivos',
+      detail
+    );
+
+    return {
+      ok: true,
+      maxMobileDevices: maxMobile,
+      maxDesktopDevices: maxDesktop,
+      clearedOverridesCount,
+    };
+  },
+});
+
+export const updateUserDeviceLimits = mutation({
+  args: {
+    sessionToken: v.string(),
+    targetUserId: v.id('users'),
+    useGlobal: v.boolean(),
+    maxMobileDevices: v.optional(v.union(v.number(), v.null())),
+    maxDesktopDevices: v.optional(v.union(v.number(), v.null())),
+  },
+  handler: async (ctx, args) => {
+    const { user: adminUser } = await requireAdmin(ctx, args.sessionToken);
+    const target = await ctx.db.get(args.targetUserId);
+    if (!target) {
+      throw new ConvexError('Usuario no encontrado.');
+    }
+    if (target.role === 'admin') {
+      throw new ConvexError('Las cuentas de administrador no tienen límite de dispositivos.');
+    }
+
+    const now = new Date().toISOString();
+    let nextMobile: number | undefined;
+    let nextDesktop: number | undefined;
+    let detail: string;
+
+    if (args.useGlobal) {
+      nextMobile = undefined;
+      nextDesktop = undefined;
+      const globalLimits = await getGlobalDeviceLimits(ctx);
+      detail = `Restableció a @${target.username} al límite global (${globalLimits.maxMobileDevices} móviles y ${globalLimits.maxDesktopDevices} PC).`;
+    } else {
+      nextMobile =
+        args.maxMobileDevices === null || args.maxMobileDevices === undefined
+          ? undefined
+          : validateDeviceLimit(args.maxMobileDevices, 'móviles');
+      nextDesktop =
+        args.maxDesktopDevices === null || args.maxDesktopDevices === undefined
+          ? undefined
+          : validateDeviceLimit(args.maxDesktopDevices, 'PC');
+      if (nextMobile === undefined && nextDesktop === undefined) {
+        const globalLimits = await getGlobalDeviceLimits(ctx);
+        detail = `Restableció a @${target.username} al límite global (${globalLimits.maxMobileDevices} móviles y ${globalLimits.maxDesktopDevices} PC).`;
+      } else {
+        detail = `Cupo personalizado para @${target.username}: ${nextMobile ?? 'global'} móviles y ${nextDesktop ?? 'global'} PC.`;
+      }
+    }
+
+    await ctx.db.patch(target._id, {
+      maxMobileDevices: nextMobile,
+      maxDesktopDevices: nextDesktop,
+      updatedAt: now,
+    });
+
+    await appendAdminAuditLog(
+      ctx,
+      adminUser,
+      'device_limits_user_updated',
+      'device',
+      `${target.username} · Cupo de equipos`,
+      detail,
+      target._id
+    );
+
+    const effective = await getEffectiveUserDeviceLimits(ctx, {
+      maxMobileDevices: nextMobile,
+      maxDesktopDevices: nextDesktop,
+    });
+    return {
+      ok: true,
+      ...effective,
     };
   },
 });
@@ -223,22 +379,26 @@ export const reactivateDeviceAccess = mutation({
     if (device.status === 'active') return { ok: true };
     const owner = await ctx.db.get(device.userId);
     if (owner && owner.role === 'user') {
-      const sameTypeActive = (
-        await ctx.db
+      const [allUserDevices, effectiveLimits] = await Promise.all([
+        ctx.db
           .query('devices')
           .withIndex('by_userId', (q) => q.eq('userId', device.userId))
-          .collect()
-      ).filter(
+          .collect(),
+        getEffectiveUserDeviceLimits(ctx, owner),
+      ]);
+      const sameTypeActive = allUserDevices.filter(
         (d) =>
           d.status === 'active' &&
           d.deviceType === device.deviceType &&
           d._id !== device._id
       );
       const limit =
-        device.deviceType === 'mobile' ? MAX_MOBILE_DEVICES : MAX_DESKTOP_DEVICES;
+        device.deviceType === 'mobile'
+          ? effectiveLimits.maxMobileDevices
+          : effectiveLimits.maxDesktopDevices;
       if (sameTypeActive.length >= limit) {
         throw new ConvexError(
-          `El usuario ya tiene ${limit} equipos ${device.deviceType === 'mobile' ? 'móviles' : 'PC'} activos. Desactiva o elimina otro primero.`
+          `El usuario ya tiene ${limit} equipos ${device.deviceType === 'mobile' ? 'móviles' : 'PC'} activos. Desactiva o elimina otro o amplía su cupo.`
         );
       }
     }
@@ -269,9 +429,10 @@ export const getRolePermissions = query({
   },
   handler: async (ctx, args) => {
     await requireAdmin(ctx, args.sessionToken);
-    const [rows, specialist] = await Promise.all([
+    const [rows, specialist, globalLimits] = await Promise.all([
       ctx.db.query('rolePermissions').collect(),
       getEffectiveSpecialistPermissions(ctx),
+      getGlobalDeviceLimits(ctx),
     ]);
     const userDoc = rows.find((r) => r.role === 'user');
     const adminDoc = rows.find((r) => r.role === 'admin');
@@ -304,8 +465,10 @@ export const getRolePermissions = query({
         updatedByUsername: adminDoc?.updatedByUsername || 'sistema',
       },
       limits: {
-        maxMobileDevices: MAX_MOBILE_DEVICES,
-        maxDesktopDevices: MAX_DESKTOP_DEVICES,
+        maxMobileDevices: globalLimits.maxMobileDevices,
+        maxDesktopDevices: globalLimits.maxDesktopDevices,
+        minLimit: globalLimits.minLimit,
+        maxLimit: globalLimits.maxLimit,
       },
     };
   },
@@ -584,6 +747,12 @@ function classifyAdminAuditAction(action: string, targetType: string): {
     return { category: 'permissions', label: 'Permisos actualizados' };
   }
   if (targetType === 'device' || action.includes('device')) {
+    if (action === 'device_limits_global_updated') {
+      return { category: 'device', label: 'Cupo global actualizado' };
+    }
+    if (action === 'device_limits_user_updated') {
+      return { category: 'device', label: 'Cupo de usuario actualizado' };
+    }
     if (action === 'device_deleted') return { category: 'device', label: 'Equipo eliminado' };
     if (action === 'device_reactivated') return { category: 'device', label: 'Equipo reactivado' };
     return {
@@ -864,11 +1033,12 @@ export const getAdminBackupSnapshot = query({
   },
   handler: async (ctx, args) => {
     await requireAdmin(ctx, args.sessionToken);
-    const [users, devices, roleRows, specialistPerms] = await Promise.all([
+    const [users, devices, roleRows, specialistPerms, globalLimits] = await Promise.all([
       ctx.db.query('users').collect(),
       ctx.db.query('devices').collect(),
       ctx.db.query('rolePermissions').collect(),
       getEffectiveSpecialistPermissions(ctx),
+      getGlobalDeviceLimits(ctx),
     ]);
 
     const userMap = new Map(users.map((u) => [u._id, u]));
@@ -880,8 +1050,22 @@ export const getAdminBackupSnapshot = query({
       app: 'SRG Música',
       type: 'admin_config_backup' as const,
       exportedAt: new Date().toISOString(),
+      deviceLimits: {
+        maxMobileDevices: globalLimits.maxMobileDevices,
+        maxDesktopDevices: globalLimits.maxDesktopDevices,
+        updatedAt: globalLimits.updatedAt,
+        updatedByUsername: globalLimits.updatedByUsername || 'sistema',
+      },
       users: users
-        .map((u) => toSafeUser(u))
+        .map((u) => {
+          const limits = resolveEffectiveDeviceLimits(u, globalLimits);
+          return {
+            ...toSafeUser(u),
+            maxMobileDevices: u.role === 'admin' ? null : limits.maxMobileDevices,
+            maxDesktopDevices: u.role === 'admin' ? null : limits.maxDesktopDevices,
+            usesCustomDeviceLimits: u.role === 'admin' ? false : limits.usesCustomDeviceLimits,
+          };
+        })
         .sort((a, b) => a.username.localeCompare(b.username, 'es')),
       devices: devices.map((d) => {
         const owner = userMap.get(d.userId);

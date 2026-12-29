@@ -5,10 +5,12 @@ import {
   Edit3,
   KeyRound,
   Loader2,
+  Monitor,
   Phone,
   Plus,
   Search,
   Shield,
+  Smartphone,
   Sparkles,
   UserCheck,
   UserPlus,
@@ -41,6 +43,9 @@ interface UserFormState {
   role: UserRole;
   isSpecialist: boolean;
   password: string;
+  useGlobalDeviceLimits: boolean;
+  maxMobileDevices: number;
+  maxDesktopDevices: number;
 }
 
 const EMPTY_FORM: UserFormState = {
@@ -52,6 +57,9 @@ const EMPTY_FORM: UserFormState = {
   role: 'user',
   isSpecialist: false,
   password: '',
+  useGlobalDeviceLimits: true,
+  maxMobileDevices: 2,
+  maxDesktopDevices: 2,
 };
 
 function extractConvexErrorMessage(err: unknown, fallback: string): string {
@@ -190,6 +198,9 @@ export const UsersAdminView: React.FC = () => {
       role: u.role,
       isSpecialist: u.role === 'admin' ? false : Boolean(u.isSpecialist),
       password: '',
+      useGlobalDeviceLimits: !u.usesCustomDeviceLimits,
+      maxMobileDevices: u.maxMobileDevices || 2,
+      maxDesktopDevices: u.maxDesktopDevices || 2,
     });
     setModalOpen(true);
   };
@@ -222,6 +233,10 @@ export const UsersAdminView: React.FC = () => {
           stationName: stationToSave,
           role: form.role,
           isSpecialist: form.role === 'admin' ? false : form.isSpecialist,
+          maxMobileDevices:
+            form.role === 'admin' || form.useGlobalDeviceLimits ? null : form.maxMobileDevices,
+          maxDesktopDevices:
+            form.role === 'admin' || form.useGlobalDeviceLimits ? null : form.maxDesktopDevices,
         });
         showToast({
           title: 'Usuario actualizado',
@@ -239,6 +254,10 @@ export const UsersAdminView: React.FC = () => {
           role: form.role,
           isSpecialist: form.role === 'admin' ? false : form.isSpecialist,
           password: form.password.trim(),
+          maxMobileDevices:
+            form.role === 'admin' || form.useGlobalDeviceLimits ? null : form.maxMobileDevices,
+          maxDesktopDevices:
+            form.role === 'admin' || form.useGlobalDeviceLimits ? null : form.maxDesktopDevices,
         });
         showToast({
           title: 'Usuario creado',
@@ -427,12 +446,21 @@ export const UsersAdminView: React.FC = () => {
                         <p className="truncate text-[#6E809B]">{u.email || '—'}</p>
                       </div>
                       <div>
-                        <p className="text-[#7D90AD]">Equipos activos</p>
-                        <p className="font-mono font-semibold">
-                          Móvil: {u.mobileDeviceCount}/{u.maxMobileDevices}
+                        <p className="text-[#7D90AD]">
+                          Equipos activos{' '}
+                          {u.role !== 'admin' && u.usesCustomDeviceLimits && (
+                            <span className="text-amber-700 font-semibold">· Pers.</span>
+                          )}
                         </p>
                         <p className="font-mono font-semibold">
-                          PC: {u.desktopDeviceCount}/{u.maxDesktopDevices}
+                          {u.role === 'admin'
+                            ? `Móvil: ${u.mobileDeviceCount}`
+                            : `Móvil: ${u.mobileDeviceCount}/${u.maxMobileDevices}`}
+                        </p>
+                        <p className="font-mono font-semibold">
+                          {u.role === 'admin'
+                            ? `PC: ${u.desktopDeviceCount}`
+                            : `PC: ${u.desktopDeviceCount}/${u.maxDesktopDevices}`}
                         </p>
                       </div>
                     </div>
@@ -565,10 +593,38 @@ export const UsersAdminView: React.FC = () => {
                           </div>
                         </td>
                         <td className="py-3 px-4 text-center font-mono text-xs text-[#314A6E]">
-                          {u.mobileDeviceCount}/{u.maxMobileDevices}
+                          {u.role === 'admin' ? (
+                            u.mobileDeviceCount
+                          ) : (
+                            <span>
+                              {u.mobileDeviceCount}/{u.maxMobileDevices}
+                              {u.usesCustomDeviceLimits && (
+                                <span
+                                  title="Cupo personalizado"
+                                  className="ml-1 text-[10px] font-sans font-bold text-amber-700"
+                                >
+                                  *
+                                </span>
+                              )}
+                            </span>
+                          )}
                         </td>
                         <td className="py-3 px-4 text-center font-mono text-xs text-[#314A6E]">
-                          {u.desktopDeviceCount}/{u.maxDesktopDevices}
+                          {u.role === 'admin' ? (
+                            u.desktopDeviceCount
+                          ) : (
+                            <span>
+                              {u.desktopDeviceCount}/{u.maxDesktopDevices}
+                              {u.usesCustomDeviceLimits && (
+                                <span
+                                  title="Cupo personalizado"
+                                  className="ml-1 text-[10px] font-sans font-bold text-amber-700"
+                                >
+                                  *
+                                </span>
+                              )}
+                            </span>
+                          )}
                         </td>
                         <td className="py-3 px-4">
                           <span
@@ -645,10 +701,10 @@ export const UsersAdminView: React.FC = () => {
           onClick={() => setModalOpen(false)}
         >
           <div
-            className="w-full max-w-lg rounded-2xl border border-[#DCE4EF] bg-white shadow-2xl overflow-hidden"
+            className="w-full max-w-lg max-h-[90vh] flex flex-col rounded-2xl border border-[#DCE4EF] bg-white shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-3 bg-[#1E4178] px-5 py-4 text-white">
+            <div className="flex shrink-0 items-start justify-between gap-3 bg-[#1E4178] px-5 py-4 text-white">
               <div>
                 <h3 className="font-display text-base font-bold">
                   {form.id ? 'Editar cuenta de usuario' : 'Crear nuevo usuario'}
@@ -669,7 +725,7 @@ export const UsersAdminView: React.FC = () => {
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="p-5 space-y-4">
+            <form onSubmit={handleSave} className="p-5 space-y-4 overflow-y-auto">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="block text-xs font-semibold text-[#153057] mb-1">
@@ -802,12 +858,91 @@ export const UsersAdminView: React.FC = () => {
               </div>
 
               {form.role === 'user' && (
-                <p className="text-[11px] leading-relaxed text-[#5B708F] bg-[#F7FAFE] border border-[#E5ECF6] rounded-lg px-3 py-2">
-                  Cada emisora admite <strong>1 usuario</strong>.{' '}
-                  <strong>{RADIO_BAYAMO_STATION}</strong> es la excepción: admite al{' '}
-                  <strong>único Especialista</strong> del sistema y a <strong>1 usuario</strong> de
-                  producción adicional.
-                </p>
+                <>
+                  <div className="rounded-xl border border-[#DCE4EF] bg-[#F7FAFE] p-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#153057]">
+                        Cupo de dispositivos autorizados
+                      </span>
+                      <select
+                        value={form.useGlobalDeviceLimits ? 'global' : 'custom'}
+                        onChange={(e) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            useGlobalDeviceLimits: e.target.value === 'global',
+                          }))
+                        }
+                        className="h-8 rounded-lg border border-[#CBD8EC] bg-white px-2.5 text-xs font-semibold text-[#153057]"
+                      >
+                        <option value="global">Usar límite global</option>
+                        <option value="custom">Personalizado (2 a 5)</option>
+                      </select>
+                    </div>
+                    {!form.useGlobalDeviceLimits ? (
+                      <div className="grid grid-cols-2 gap-3 pt-1">
+                        <div>
+                          <label className="flex items-center gap-1 text-[11px] font-semibold text-[#465B7C] mb-1">
+                            <Smartphone className="h-3.5 w-3.5 text-[#25589D]" />
+                            Móviles
+                          </label>
+                          <div className="grid grid-cols-4 gap-1">
+                            {[2, 3, 4, 5].map((num) => (
+                              <button
+                                key={num}
+                                type="button"
+                                onClick={() =>
+                                  setForm((prev) => ({ ...prev, maxMobileDevices: num }))
+                                }
+                                className={`h-8 rounded-md border text-xs font-mono font-bold transition-colors cursor-pointer ${
+                                  form.maxMobileDevices === num
+                                    ? 'border-[#25589D] bg-[#25589D] text-white'
+                                    : 'border-[#D4DFEE] bg-white text-[#153057] hover:bg-[#EEF4FC]'
+                                }`}
+                              >
+                                {num}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div>
+                          <label className="flex items-center gap-1 text-[11px] font-semibold text-[#465B7C] mb-1">
+                            <Monitor className="h-3.5 w-3.5 text-[#25589D]" />
+                            PC
+                          </label>
+                          <div className="grid grid-cols-4 gap-1">
+                            {[2, 3, 4, 5].map((num) => (
+                              <button
+                                key={num}
+                                type="button"
+                                onClick={() =>
+                                  setForm((prev) => ({ ...prev, maxDesktopDevices: num }))
+                                }
+                                className={`h-8 rounded-md border text-xs font-mono font-bold transition-colors cursor-pointer ${
+                                  form.maxDesktopDevices === num
+                                    ? 'border-[#25589D] bg-[#25589D] text-white'
+                                    : 'border-[#D4DFEE] bg-white text-[#153057] hover:bg-[#EEF4FC]'
+                                }`}
+                              >
+                                {num}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-[#5B708F]">
+                        Hereda el cupo global configurado en la sección <strong>Dispositivos</strong>.
+                      </p>
+                    )}
+                  </div>
+
+                  <p className="text-[11px] leading-relaxed text-[#5B708F] bg-[#F7FAFE] border border-[#E5ECF6] rounded-lg px-3 py-2">
+                    Cada emisora admite <strong>1 usuario</strong>.{' '}
+                    <strong>{RADIO_BAYAMO_STATION}</strong> es la excepción: admite al{' '}
+                    <strong>único Especialista</strong> del sistema y a <strong>1 usuario</strong> de
+                    producción adicional.
+                  </p>
+                </>
               )}
 
               {!form.id && (

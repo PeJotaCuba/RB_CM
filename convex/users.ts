@@ -1,13 +1,14 @@
 import { ConvexError, v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import {
-  MAX_DESKTOP_DEVICES,
-  MAX_MOBILE_DEVICES,
   appendAdminAuditLog,
+  getGlobalDeviceLimits,
   hashPassword,
   requireAdmin,
+  resolveEffectiveDeviceLimits,
   revokeAllUserSessions,
   toSafeUser,
+  validateDeviceLimit,
   validateEmail,
   validatePasswordOrPin,
   validatePhone,
@@ -99,9 +100,10 @@ export const listUsers = query({
   },
   handler: async (ctx, args) => {
     await requireAdmin(ctx, args.sessionToken);
-    const [users, devices] = await Promise.all([
+    const [users, devices, globalLimits] = await Promise.all([
       ctx.db.query('users').collect(),
       ctx.db.query('devices').collect(),
+      getGlobalDeviceLimits(ctx),
     ]);
 
     const enriched = users.map((u) => {
@@ -110,13 +112,17 @@ export const listUsers = query({
       const desktopCount = userDevices.filter((d) => d.deviceType === 'desktop').length;
       const canonicalStation =
         u.role === 'user' ? resolveOfficialStation(u.stationName) || u.stationName : u.stationName;
+      const limits = resolveEffectiveDeviceLimits(u, globalLimits);
       return {
         ...toSafeUser(u),
         stationName: canonicalStation,
         mobileDeviceCount: mobileCount,
         desktopDeviceCount: desktopCount,
-        maxMobileDevices: MAX_MOBILE_DEVICES,
-        maxDesktopDevices: MAX_DESKTOP_DEVICES,
+        maxMobileDevices: limits.maxMobileDevices,
+        maxDesktopDevices: limits.maxDesktopDevices,
+        customMaxMobileDevices: limits.customMaxMobileDevices,
+        customMaxDesktopDevices: limits.customMaxDesktopDevices,
+        usesCustomDeviceLimits: u.role === 'admin' ? false : limits.usesCustomDeviceLimits,
       };
     });
 
@@ -137,6 +143,8 @@ export const createUser = mutation({
     isSpecialist: v.optional(v.boolean()),
     password: v.string(),
     seedDefaultCatalog: v.optional(v.boolean()),
+    maxMobileDevices: v.optional(v.union(v.number(), v.null())),
+    maxDesktopDevices: v.optional(v.union(v.number(), v.null())),
   },
   handler: async (ctx, args) => {
     const { user: adminUser } = await requireAdmin(ctx, args.sessionToken);
@@ -184,6 +192,15 @@ export const createUser = mutation({
       }
     );
 
+    const customMaxMobile =
+      args.role === 'admin' || args.maxMobileDevices === undefined || args.maxMobileDevices === null
+        ? undefined
+        : validateDeviceLimit(args.maxMobileDevices, 'móviles');
+    const customMaxDesktop =
+      args.role === 'admin' || args.maxDesktopDevices === undefined || args.maxDesktopDevices === null
+        ? undefined
+        : validateDeviceLimit(args.maxDesktopDevices, 'PC');
+
     const hashed = await hashPassword(validatedPassword);
     const now = new Date().toISOString();
 
@@ -200,6 +217,8 @@ export const createUser = mutation({
       passwordIterations: hashed.iterations,
       active: true,
       mustChangePassword: false,
+      maxMobileDevices: customMaxMobile,
+      maxDesktopDevices: customMaxDesktop,
       createdAt: now,
       updatedAt: now,
     });
@@ -240,6 +259,8 @@ export const updateUser = mutation({
     role: v.optional(v.union(v.literal('admin'), v.literal('user'))),
     isSpecialist: v.optional(v.boolean()),
     active: v.optional(v.boolean()),
+    maxMobileDevices: v.optional(v.union(v.number(), v.null())),
+    maxDesktopDevices: v.optional(v.union(v.number(), v.null())),
   },
   handler: async (ctx, args) => {
     const { user: adminUser } = await requireAdmin(ctx, args.sessionToken);
@@ -313,6 +334,23 @@ export const updateUser = mutation({
     }
 
     const now = new Date().toISOString();
+    let nextMaxMobile = nextRole === 'admin' ? undefined : target.maxMobileDevices;
+    let nextMaxDesktop = nextRole === 'admin' ? undefined : target.maxDesktopDevices;
+    if (nextRole !== 'admin') {
+      if (args.maxMobileDevices !== undefined) {
+        nextMaxMobile =
+          args.maxMobileDevices === null
+            ? undefined
+            : validateDeviceLimit(args.maxMobileDevices, 'móviles');
+      }
+      if (args.maxDesktopDevices !== undefined) {
+        nextMaxDesktop =
+          args.maxDesktopDevices === null
+            ? undefined
+            : validateDeviceLimit(args.maxDesktopDevices, 'PC');
+      }
+    }
+
     const patch = {
       displayName:
         args.displayName !== undefined
@@ -324,6 +362,8 @@ export const updateUser = mutation({
       role: nextRole,
       isSpecialist: nextIsSpecialist,
       active: args.active ?? target.active,
+      maxMobileDevices: nextMaxMobile,
+      maxDesktopDevices: nextMaxDesktop,
       updatedAt: now,
     };
 
@@ -371,6 +411,11 @@ export const updateUser = mutation({
       changes.push(
         `estado: ${target.active ? 'Activo' : 'Inactivo'} → ${patch.active ? 'Activo' : 'Inactivo'}`
       );
+    }
+    if (patch.maxMobileDevices !== target.maxMobileDevices || patch.maxDesktopDevices !== target.maxDesktopDevices) {
+      const mLabel = patch.maxMobileDevices !== undefined ? `${patch.maxMobileDevices}` : 'global';
+      const dLabel = patch.maxDesktopDevices !== undefined ? `${patch.maxDesktopDevices}` : 'global';
+      changes.push(`cupos: móviles=${mLabel}, PC=${dLabel}`);
     }
 
     await appendAdminAuditLog(

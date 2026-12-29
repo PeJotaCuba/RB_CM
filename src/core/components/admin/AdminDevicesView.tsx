@@ -5,8 +5,10 @@ import {
   Loader2,
   Monitor,
   RotateCcw,
+  Save,
   Search,
   ShieldAlert,
+  SlidersHorizontal,
   Smartphone,
   Sparkles,
   Trash2,
@@ -55,7 +57,30 @@ interface UserDeviceSummary {
   desktopCount: number;
   maxMobileDevices: number;
   maxDesktopDevices: number;
+  customMaxMobileDevices?: number;
+  customMaxDesktopDevices?: number;
+  usesCustomDeviceLimits?: boolean;
   lastSeenAt: string | null;
+}
+
+const LIMIT_OPTIONS = [2, 3, 4, 5] as const;
+
+function parseConvexError(err: unknown, fallback: string): string {
+  const data =
+    err && typeof err === 'object' && 'data' in err
+      ? (err as { data?: unknown }).data
+      : undefined;
+  if (typeof data === 'string' && data.trim()) return data.trim();
+  if (err instanceof Error) {
+    return (
+      err.message
+        .replace(/^\[CONVEX[^\]]*\]\s*/i, '')
+        .replace(/\[Request ID:[^\]]*\]\s*/i, '')
+        .replace(/^(Server Error|Uncaught ConvexError:?)\s*/i, '')
+        .trim() || fallback
+    );
+  }
+  return fallback;
 }
 
 function formatDateTime(iso?: string | null): string {
@@ -83,12 +108,34 @@ export const AdminDevicesView: React.FC = () => {
   const [deleting, setDeleting] = useState(false);
   const [reactivatingId, setReactivatingId] = useState<string | null>(null);
 
+  // Global device limits state
+  const [globalMobileDraft, setGlobalMobileDraft] = useState<number>(2);
+  const [globalDesktopDraft, setGlobalDesktopDraft] = useState<number>(2);
+  const [clearOverridesDraft, setClearOverridesDraft] = useState(false);
+  const [savingGlobalLimits, setSavingGlobalLimits] = useState(false);
+  const [globalSyncedKey, setGlobalSyncedKey] = useState<string>('');
+
+  // Per-user device limit modal state
+  const [limitUserTarget, setLimitUserTarget] = useState<UserDeviceSummary | null>(null);
+  const [userUseGlobal, setUserUseGlobal] = useState(true);
+  const [userMobileDraft, setUserMobileDraft] = useState<number>(2);
+  const [userDesktopDraft, setUserDesktopDraft] = useState<number>(2);
+  const [savingUserLimits, setSavingUserLimits] = useState(false);
+
   const overview = useQuery(
     api.admin.getDevicesOverview,
     sessionToken && !isOfflineSession ? { sessionToken } : 'skip'
   ) as
     | {
-        limits: { maxMobileDevices: number; maxDesktopDevices: number };
+        limits: {
+          maxMobileDevices: number;
+          maxDesktopDevices: number;
+          minLimit?: number;
+          maxLimit?: number;
+          customUsersCount?: number;
+          updatedAt?: string;
+          updatedByUsername?: string;
+        };
         userSummaries: UserDeviceSummary[];
         devices: AdminDeviceRow[];
       }
@@ -97,6 +144,87 @@ export const AdminDevicesView: React.FC = () => {
   const revokeDeviceMut = useMutation(api.admin.revokeDeviceAccess);
   const deleteDeviceMut = useMutation(api.admin.deleteDeviceRecord);
   const reactivateDeviceMut = useMutation(api.admin.reactivateDeviceAccess);
+  const updateGlobalLimitsMut = useMutation(api.admin.updateGlobalDeviceLimits);
+  const updateUserLimitsMut = useMutation(api.admin.updateUserDeviceLimits);
+
+  React.useEffect(() => {
+    if (!overview?.limits) return;
+    const key = `${overview.limits.maxMobileDevices}:${overview.limits.maxDesktopDevices}:${overview.limits.updatedAt || ''}`;
+    if (key !== globalSyncedKey) {
+      setGlobalMobileDraft(overview.limits.maxMobileDevices);
+      setGlobalDesktopDraft(overview.limits.maxDesktopDevices);
+      setGlobalSyncedKey(key);
+    }
+  }, [overview?.limits, globalSyncedKey]);
+
+  const handleSaveGlobalLimits = async () => {
+    if (!sessionToken) return;
+    setSavingGlobalLimits(true);
+    try {
+      const res = (await updateGlobalLimitsMut({
+        sessionToken,
+        maxMobileDevices: globalMobileDraft,
+        maxDesktopDevices: globalDesktopDraft,
+        clearUserOverrides: clearOverridesDraft,
+      })) as { clearedOverridesCount?: number };
+      const clearedNote =
+        clearOverridesDraft && (res.clearedOverridesCount ?? 0) > 0
+          ? ` Se restablecieron ${res.clearedOverridesCount} usuarios con cupo personalizado.`
+          : '';
+      showToast({
+        title: 'Límite global actualizado',
+        description: `Ahora el cupo general es de ${globalMobileDraft} móviles y ${globalDesktopDraft} PC.${clearedNote}`,
+        variant: 'success',
+      });
+      setClearOverridesDraft(false);
+    } catch (err) {
+      showToast({
+        title: 'No se pudo actualizar',
+        description: parseConvexError(err, 'No se pudo guardar el límite global.'),
+        variant: 'error',
+      });
+    } finally {
+      setSavingGlobalLimits(false);
+    }
+  };
+
+  const openUserLimitsModal = (u: UserDeviceSummary) => {
+    setLimitUserTarget(u);
+    const hasCustom = Boolean(u.usesCustomDeviceLimits);
+    setUserUseGlobal(!hasCustom);
+    setUserMobileDraft(u.maxMobileDevices);
+    setUserDesktopDraft(u.maxDesktopDevices);
+  };
+
+  const handleSaveUserLimits = async () => {
+    if (!sessionToken || !limitUserTarget) return;
+    setSavingUserLimits(true);
+    try {
+      await updateUserLimitsMut({
+        sessionToken,
+        targetUserId: limitUserTarget.userId as Id<'users'>,
+        useGlobal: userUseGlobal,
+        maxMobileDevices: userUseGlobal ? null : userMobileDraft,
+        maxDesktopDevices: userUseGlobal ? null : userDesktopDraft,
+      });
+      showToast({
+        title: 'Cupo de usuario actualizado',
+        description: userUseGlobal
+          ? `@${limitUserTarget.username} ahora usa el límite global.`
+          : `@${limitUserTarget.username}: ${userMobileDraft} móviles y ${userDesktopDraft} PC.`,
+        variant: 'success',
+      });
+      setLimitUserTarget(null);
+    } catch (err) {
+      showToast({
+        title: 'No se pudo actualizar',
+        description: parseConvexError(err, 'No se pudo guardar el cupo del usuario.'),
+        variant: 'error',
+      });
+    } finally {
+      setSavingUserLimits(false);
+    }
+  };
 
   const filteredDevices = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -218,17 +346,137 @@ export const AdminDevicesView: React.FC = () => {
     }
   };
 
+  const globalLimitsChanged =
+    Boolean(overview?.limits) &&
+    (globalMobileDraft !== overview?.limits.maxMobileDevices ||
+      globalDesktopDraft !== overview?.limits.maxDesktopDevices ||
+      clearOverridesDraft);
+
+  const customUsersCount = overview?.limits.customUsersCount ?? 0;
+
   return (
     <div className="space-y-5">
       <PageHeader
         title="Dispositivos registrados"
-        subtitle="Cada cuenta admite máximo 2 móviles y 2 PC registrados (aunque no estén conectados a la vez). Solo el administrador puede desactivar o eliminar un equipo para liberar cupo."
+        subtitle="Configura cuántos móviles y PC puede registrar cada cuenta (de 2 a 5 por tipo), de forma global o usuario por usuario. Solo el administrador puede desactivar, eliminar o ampliar cupos."
       />
 
       {isOfflineSession && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          Sin conexión: conéctate a internet para consultar o revocar dispositivos.
+          Sin conexión: conéctate a internet para consultar o modificar dispositivos y cupos.
         </div>
+      )}
+
+      {/* Global device limits control */}
+      {overview && (
+        <SurfaceCard className="p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+            <div>
+              <h3 className="flex items-center gap-2 font-display text-sm font-bold text-[#153057]">
+                <SlidersHorizontal className="h-4 w-4 text-[#25589D]" />
+                Límite global de dispositivos
+              </h3>
+              <p className="text-xs text-[#5B708F] mt-0.5">
+                Se aplica automáticamente a todos los usuarios sin cupo personalizado. Mínimo 2 y máximo 5 por tipo.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 text-[11px] text-[#5B708F]">
+              <span className="rounded-md bg-[#EEF4FC] px-2 py-1 font-semibold text-[#1E4178]">
+                Actual: {overview.limits.maxMobileDevices} móviles · {overview.limits.maxDesktopDevices} PC
+              </span>
+              {customUsersCount > 0 && (
+                <span className="rounded-md bg-amber-50 border border-amber-200 px-2 py-1 font-semibold text-amber-800">
+                  {customUsersCount} personalizado{customUsersCount === 1 ? '' : 's'}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto] gap-3 items-end">
+            <div>
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-[#153057] mb-1.5">
+                <Smartphone className="h-3.5 w-3.5 text-[#25589D]" />
+                Máximo de móviles (global)
+              </label>
+              <div className="grid grid-cols-4 gap-1.5">
+                {LIMIT_OPTIONS.map((num) => (
+                  <button
+                    key={num}
+                    type="button"
+                    disabled={isOfflineSession || savingGlobalLimits}
+                    onClick={() => setGlobalMobileDraft(num)}
+                    className={`h-9 rounded-lg border text-sm font-mono font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                      globalMobileDraft === num
+                        ? 'border-[#25589D] bg-[#25589D] text-white'
+                        : 'border-[#D4DFEE] bg-[#FAFBFD] text-[#153057] hover:border-[#25589D]/60 hover:bg-[#EEF4FC]'
+                    }`}
+                  >
+                    {num}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-[#153057] mb-1.5">
+                <Monitor className="h-3.5 w-3.5 text-[#25589D]" />
+                Máximo de PC (global)
+              </label>
+              <div className="grid grid-cols-4 gap-1.5">
+                {LIMIT_OPTIONS.map((num) => (
+                  <button
+                    key={num}
+                    type="button"
+                    disabled={isOfflineSession || savingGlobalLimits}
+                    onClick={() => setGlobalDesktopDraft(num)}
+                    className={`h-9 rounded-lg border text-sm font-mono font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                      globalDesktopDraft === num
+                        ? 'border-[#25589D] bg-[#25589D] text-white'
+                        : 'border-[#D4DFEE] bg-[#FAFBFD] text-[#153057] hover:border-[#25589D]/60 hover:bg-[#EEF4FC]'
+                    }`}
+                  >
+                    {num}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <RBButton
+              variant="primary"
+              size="md"
+              disabled={isOfflineSession || savingGlobalLimits || !globalLimitsChanged}
+              onClick={() => void handleSaveGlobalLimits()}
+              className="w-full lg:w-auto min-h-[38px]"
+            >
+              {savingGlobalLimits ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Save className="h-4 w-4" />
+              )}
+              Guardar global
+            </RBButton>
+          </div>
+
+          {customUsersCount > 0 && (
+            <label className="flex items-start gap-2 text-xs text-[#465B7C] cursor-pointer pt-1">
+              <input
+                type="checkbox"
+                checked={clearOverridesDraft}
+                onChange={(e) => setClearOverridesDraft(e.target.checked)}
+                disabled={isOfflineSession || savingGlobalLimits}
+                className="mt-0.5 h-4 w-4 rounded border-[#B6C7E2] text-[#25589D] focus:ring-[#25589D]/30"
+              />
+              <span>
+                Aplicar también a los <strong>{customUsersCount}</strong> usuario
+                {customUsersCount === 1 ? '' : 's'} con cupo personalizado (restablecer al límite global).
+              </span>
+            </label>
+          )}
+
+          <p className="text-[11px] text-[#6E809B]">
+            Reducir un cupo no desconecta equipos ya activos; solo impide registrar o reactivar equipos adicionales mientras el usuario iguale o supere el nuevo límite.
+          </p>
+        </SurfaceCard>
       )}
 
       {/* Per-user quota cards */}
@@ -253,11 +501,19 @@ export const AdminDevicesView: React.FC = () => {
             {overview.userSummaries.map((u) => {
               const isSelected = selectedUserId === u.userId;
               const isAdmin = u.role === 'admin';
+              const isCustom = Boolean(!isAdmin && u.usesCustomDeviceLimits);
               return (
-                <button
+                <div
                   key={u.userId}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setSelectedUserId(isSelected ? 'all' : u.userId)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedUserId(isSelected ? 'all' : u.userId);
+                    }
+                  }}
                   className={`text-left rounded-xl border p-4 transition-all cursor-pointer ${
                     isSelected
                       ? 'border-[#25589D] bg-[#EEF4FC] ring-2 ring-[#25589D]/20'
@@ -338,10 +594,37 @@ export const AdminDevicesView: React.FC = () => {
                       )}
                     </div>
                   </div>
-                  <p className="mt-2.5 text-[11px] text-[#6E809B]">
-                    Última actividad: <span className="font-mono">{formatDateTime(u.lastSeenAt)}</span>
-                  </p>
-                </button>
+                  <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-[#6E809B]">
+                    <span className="truncate">
+                      Última: <span className="font-mono">{formatDateTime(u.lastSeenAt)}</span>
+                    </span>
+                    {!isAdmin && (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                            isCustom
+                              ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                              : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {isCustom ? 'Personalizado' : 'Global'}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={isOfflineSession}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openUserLimitsModal(u);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-md border border-[#CBD8EC] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#25589D] hover:bg-[#EDF3FB] disabled:opacity-50 cursor-pointer"
+                        >
+                          <SlidersHorizontal className="h-3 w-3" />
+                          Ajustar
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
               );
             })}
           </div>
@@ -699,7 +982,7 @@ export const AdminDevicesView: React.FC = () => {
               </p>
               <p className="text-xs text-[#647894]">
                 Esta acción quita el registro del servidor y permite al usuario registrar un nuevo
-                equipo en su lugar (sin superar el límite de 2 móviles y 2 PC).
+                equipo en su lugar respetando su cupo configurado.
               </p>
               <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-1">
                 <RBButton
@@ -722,6 +1005,169 @@ export const AdminDevicesView: React.FC = () => {
                     <Trash2 className="h-4 w-4" />
                   )}
                   Eliminar equipo
+                </RBButton>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {limitUserTarget && overview && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2342]/60 p-4 backdrop-blur-xs"
+          onClick={() => !savingUserLimits && setLimitUserTarget(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-[#DCE4EF] bg-white shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 bg-[#1E4178] px-5 py-4 text-white">
+              <div>
+                <h3 className="font-display text-base font-bold">Ajustar cupo de dispositivos</h3>
+                <p className="text-xs text-blue-100/85 mt-0.5">
+                  {limitUserTarget.displayName} (@{limitUserTarget.username}) · {limitUserTarget.stationName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => !savingUserLimits && setLimitUserTarget(null)}
+                aria-label="Cerrar"
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/15 hover:bg-white/25 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="grid grid-cols-2 gap-2 rounded-xl border border-[#E5ECF6] bg-[#F7FAFE] p-3 text-xs text-[#314A6E]">
+                <div>
+                  <span className="text-[#6E809B]">Móviles activos</span>
+                  <p className="font-mono font-bold text-sm text-[#153057]">
+                    {limitUserTarget.mobileCount}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[#6E809B]">PC activos</span>
+                  <p className="font-mono font-bold text-sm text-[#153057]">
+                    {limitUserTarget.desktopCount}
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="flex items-start gap-2.5 rounded-xl border border-[#DCE4EF] p-3 cursor-pointer hover:bg-[#F8FBFF]">
+                  <input
+                    type="radio"
+                    name="limitMode"
+                    checked={userUseGlobal}
+                    onChange={() => setUserUseGlobal(true)}
+                    className="mt-0.5 text-[#25589D]"
+                  />
+                  <div className="text-xs">
+                    <p className="font-semibold text-[#153057]">Usar límite global</p>
+                    <p className="text-[#5B708F]">
+                      Actualmente {overview.limits.maxMobileDevices} móviles y {overview.limits.maxDesktopDevices} PC. Se actualizará automáticamente si cambia el global.
+                    </p>
+                  </div>
+                </label>
+
+                <label className="flex items-start gap-2.5 rounded-xl border border-[#DCE4EF] p-3 cursor-pointer hover:bg-[#F8FBFF]">
+                  <input
+                    type="radio"
+                    name="limitMode"
+                    checked={!userUseGlobal}
+                    onChange={() => setUserUseGlobal(false)}
+                    className="mt-0.5 text-[#25589D]"
+                  />
+                  <div className="text-xs">
+                    <p className="font-semibold text-[#153057]">Cupo personalizado (2 a 5)</p>
+                    <p className="text-[#5B708F]">
+                      Define límites independientes solo para este usuario.
+                    </p>
+                  </div>
+                </label>
+              </div>
+
+              {!userUseGlobal && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
+                  <div>
+                    <label className="flex items-center gap-1.5 text-xs font-semibold text-[#153057] mb-1.5">
+                      <Smartphone className="h-3.5 w-3.5 text-[#25589D]" />
+                      Móviles
+                    </label>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {LIMIT_OPTIONS.map((num) => (
+                        <button
+                          key={num}
+                          type="button"
+                          onClick={() => setUserMobileDraft(num)}
+                          className={`h-9 rounded-lg border text-sm font-mono font-bold transition-colors cursor-pointer ${
+                            userMobileDraft === num
+                              ? 'border-[#25589D] bg-[#25589D] text-white'
+                              : 'border-[#D4DFEE] bg-[#FAFBFD] text-[#153057] hover:border-[#25589D]/60 hover:bg-[#EEF4FC]'
+                          }`}
+                        >
+                          {num}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="flex items-center gap-1.5 text-xs font-semibold text-[#153057] mb-1.5">
+                      <Monitor className="h-3.5 w-3.5 text-[#25589D]" />
+                      PC
+                    </label>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {LIMIT_OPTIONS.map((num) => (
+                        <button
+                          key={num}
+                          type="button"
+                          onClick={() => setUserDesktopDraft(num)}
+                          className={`h-9 rounded-lg border text-sm font-mono font-bold transition-colors cursor-pointer ${
+                            userDesktopDraft === num
+                              ? 'border-[#25589D] bg-[#25589D] text-white'
+                              : 'border-[#D4DFEE] bg-[#FAFBFD] text-[#153057] hover:border-[#25589D]/60 hover:bg-[#EEF4FC]'
+                          }`}
+                        >
+                          {num}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {((userUseGlobal
+                ? limitUserTarget.mobileCount > overview.limits.maxMobileDevices ||
+                  limitUserTarget.desktopCount > overview.limits.maxDesktopDevices
+                : limitUserTarget.mobileCount > userMobileDraft ||
+                  limitUserTarget.desktopCount > userDesktopDraft)) && (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">
+                  El usuario tiene más equipos activos que el nuevo cupo. No se desconectarán automáticamente, pero no podrá agregar otros hasta liberar espacio.
+                </p>
+              )}
+
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
+                <RBButton
+                  variant="secondary"
+                  size="md"
+                  onClick={() => setLimitUserTarget(null)}
+                  disabled={savingUserLimits}
+                >
+                  Cancelar
+                </RBButton>
+                <RBButton
+                  variant="primary"
+                  size="md"
+                  disabled={savingUserLimits}
+                  onClick={() => void handleSaveUserLimits()}
+                >
+                  {savingUserLimits ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4" />
+                  )}
+                  Guardar cupo
                 </RBButton>
               </div>
             </div>

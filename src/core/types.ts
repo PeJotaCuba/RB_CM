@@ -118,6 +118,9 @@ export interface ManagedUserSummary extends AuthUser {
   desktopDeviceCount: number;
   maxMobileDevices: number;
   maxDesktopDevices: number;
+  customMaxMobileDevices?: number;
+  customMaxDesktopDevices?: number;
+  usesCustomDeviceLimits?: boolean;
 }
 
 export interface WorkspaceUserSettings {
